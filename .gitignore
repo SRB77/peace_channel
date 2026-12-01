@@ -1,9 +1,20 @@
-# Miscellaneous
+# ==============================================================================
+# Peace Channel — Flutter Project .gitignore
+# ==============================================================================
+
+# OS & System Files
+**/.DS_Store
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Miscellaneous / Temp
 *.class
 *.log
 *.pyc
 *.swp
-.DS_Store
+*~
 .atom/
 .build/
 .buildlog/
@@ -11,41 +22,78 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+.tmp_rea/
 
-# IntelliJ related
+# Environment & Signing Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+**/android/key.properties
+*service-account*.json
+
+# Firebase Client Configs (keep local; never commit)
+**/android/app/google-services.json
+**/ios/Runner/GoogleService-Info.plist
+**/macos/Runner/GoogleService-Info.plist
+firebase_options.dart
+
+# IDEs & Editors
 *.iml
 *.ipr
 *.iws
 .idea/
+.vscode/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
-
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+# Flutter / Dart / Pub
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
+.packages
 .pub-cache/
 .pub/
+**/build/
 /build/
 /coverage/
-
-# Symbolication related
+**/doc/api/
+.widget_preview/
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
 
-# Android Studio will place build artifacts here
+# Android
+**/android/.gradle/
+**/android/captures/
+**/android/local.properties
 /android/app/debug
 /android/app/profile
 /android/app/release
+*.apk
+*.aab
 
-# Widget Preview related
-.widget_preview/
+# iOS & macOS
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.pbxuser
+**/ios/**/*.perspectivev3
+**/ios/**/xcuserdata/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/app.flx
+**/ios/Flutter/app.zip
+**/ios/Flutter/flutter_assets/
+**/ios/Flutter/.last_build_id
+**/ios/ServiceDefinitions.plist
+**/ios/Runner/GeneratedPluginRegistrant.*
+**/ios/Pods/
+**/macos/**/xcuserdata/
+**/macos/Flutter/ephemeral/
+**/macos/Pods/
+*.ipa
 
-# Temporary reference assets
-.tmp_rea/
+# Linux & Windows Ephemeral
+**/linux/flutter/ephemeral/
+**/windows/flutter/ephemeral/
