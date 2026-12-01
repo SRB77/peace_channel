@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 import 'package:peace_channel/features/home/services/home_repository.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
+import 'package:peace_channel/features/internships/models/internship_application.dart';
+import 'package:peace_channel/features/internships/services/internship_repository.dart';
+import 'package:peace_channel/features/internships/views/volunteer_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/main.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
@@ -18,6 +21,23 @@ class _FakeHomeRepository implements HomeRepository {
 
   @override
   Future<List<EventModel>> fetchEvents() => onFetch();
+}
+
+class _FakeInternshipRepository implements InternshipRepository {
+  _FakeInternshipRepository({
+    this.prefill = const VolunteerPrefill(),
+  });
+
+  final VolunteerPrefill prefill;
+  InternshipApplication? lastSubmitted;
+
+  @override
+  Future<VolunteerPrefill> loadPrefill() async => prefill;
+
+  @override
+  Future<void> submitApplication(InternshipApplication application) async {
+    lastSubmitted = application;
+  }
 }
 
 EventModel _sampleEvent({
@@ -186,4 +206,106 @@ void main() {
     expect(find.byType(ErrorView), findsNothing);
     expect(find.text('Dimapur Youth Peace Club'), findsOneWidget);
   });
+
+  test('InternshipApplication.toFirestore uses exact legacy field keys', () {
+    const app = InternshipApplication(
+      interestArea: 'Peace Club',
+      fullName: 'Chandan',
+      email: 'chandan@example.com',
+      phone: '9692731485',
+      address: 'Dimapur, Nagaland',
+      competency: 'Community Mobilization',
+      education: 'Graduate',
+      duration: '30',
+      createdBy: 'uid-123',
+    );
+
+    final map = app.toFirestore(now: DateTime(2026, 12, 1));
+    expect(map['interestArea'], 'Peace Club');
+    expect(map['fullName'], 'Chandan');
+    expect(map['email'], 'chandan@example.com');
+    expect(map['phone'], '9692731485');
+    expect(map['address'], 'Dimapur, Nagaland');
+    expect(map['competency'], 'Community Mobilization');
+    expect(map['education'], 'Graduate');
+    expect(map['duration'], '30');
+    expect(map['created_by'], 'uid-123');
+    expect(map['created_at'], '1st December, 2026');
+  });
+
+  testWidgets(
+    'VolunteerPage prefills profile, validates required fields, and submits',
+    (WidgetTester tester) async {
+      final repo = _FakeInternshipRepository(
+        prefill: const VolunteerPrefill(
+          uid: 'uid-42',
+          fullName: 'Chandan',
+          email: 'chandan@example.com',
+          phone: '9692731485',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VolunteerPage(repository: repo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Volunteer & Internships'), findsOneWidget);
+      expect(find.text('Chandan'), findsOneWidget);
+      expect(find.text('chandan@example.com'), findsOneWidget);
+      expect(find.text('9692731485'), findsOneWidget);
+
+      // Submit empty form -> validation errors appear, repository not called.
+      await tester.ensureVisible(find.text('Apply Internship'));
+      await tester.tap(find.text('Apply Internship'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please select an Area of Interest'), findsOneWidget);
+      expect(repo.lastSubmitted, isNull);
+
+      // Select Area of Interest and fill remaining required fields.
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Peace Club').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Address'),
+        'Dimapur, Nagaland',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Area of Competency'),
+        'Youth Facilitation',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Education Background'),
+        'Graduate',
+      );
+      await tester.enterText(
+        find.widgetWithText(
+          TextFormField,
+          'Total Internship / Volunteer Duration',
+        ),
+        '30',
+      );
+
+      await tester.ensureVisible(find.text('Apply Internship'));
+      await tester.tap(find.text('Apply Internship'));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastSubmitted, isNotNull);
+      expect(repo.lastSubmitted!.interestArea, 'Peace Club');
+      expect(repo.lastSubmitted!.duration, '30');
+      expect(
+        find.text('Internship application submitted successfully!'),
+        findsOneWidget,
+      );
+    },
+  );
 }

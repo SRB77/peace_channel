@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
+import 'package:peace_channel/features/internships/views/volunteer_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
@@ -56,10 +57,7 @@ class _AppShellState extends State<AppShell> {
           title: 'Create Event',
           icon: Icons.add_circle_outline,
         ),
-      const _TabPlaceholder(
-        title: 'Volunteer & Internships',
-        icon: Icons.volunteer_activism_outlined,
-      ),
+      const VolunteerPage(),
       const _TabPlaceholder(
         title: 'Profile Hub',
         icon: Icons.person_outline,
