@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
+import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
 
@@ -49,10 +50,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
-      const _TabPlaceholder(
-        title: 'UN SDG & Peace Channel',
-        icon: Icons.public_outlined,
-      ),
+      const UnSdgPage(),
       if (widget.isCoordinator)
         const _TabPlaceholder(
           title: 'Create Event',

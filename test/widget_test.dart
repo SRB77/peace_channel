@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 import 'package:peace_channel/features/home/services/home_repository.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
+import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/main.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
@@ -124,6 +125,16 @@ void main() {
 
       expect(find.text('Dimapur Youth Dialogue (club)'), findsNothing);
       expect(find.text('Kohima Interfaith Meet (club)'), findsOneWidget);
+
+      // Switch to UN SDG tab and verify static UN SDG page renders.
+      await tester.tap(find.bySemanticsLabel('UN SDG'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UnSdgPage), findsOneWidget);
+      expect(find.text('UN SDG & Peace Channel'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('SDG 16: Peace, Justice and Strong Institutions'),
+        findsOneWidget,
+      );
     },
   );
 
