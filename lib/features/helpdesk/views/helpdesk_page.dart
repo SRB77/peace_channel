@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 
 /// Category options for the Helpdesk inquiry toggle.
 enum HelpdeskType {
@@ -17,11 +18,15 @@ class HelpdeskPage extends StatefulWidget {
     super.key,
     this.initialName,
     this.initialPhone,
+    this.initialEmail,
+    this.repository,
     this.onSubmit,
   });
 
   final String? initialName;
   final String? initialPhone;
+  final String? initialEmail;
+  final HelpdeskRepository? repository;
   final void Function({
     required HelpdeskType type,
     required String fullName,
@@ -38,14 +43,17 @@ class _HelpdeskPageState extends State<HelpdeskPage> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   final TextEditingController _messageController = TextEditingController();
+  late final HelpdeskRepository _repository;
 
   HelpdeskType _selectedType = HelpdeskType.feedback;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.initialName ?? '');
     _phoneController = TextEditingController(text: widget.initialPhone ?? '');
+    _repository = widget.repository ?? FirestoreHelpdeskRepository();
   }
 
   @override
@@ -56,7 +64,8 @@ class _HelpdeskPageState extends State<HelpdeskPage> {
     super.dispose();
   }
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
+    if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     FocusScope.of(context).unfocus();
@@ -65,23 +74,62 @@ class _HelpdeskPageState extends State<HelpdeskPage> {
     final phoneNumber = _phoneController.text.trim();
     final message = _messageController.text.trim();
 
-    widget.onSubmit?.call(
-      type: _selectedType,
-      fullName: fullName,
-      phoneNumber: phoneNumber,
-      message: message,
-    );
+    if (widget.onSubmit != null) {
+      widget.onSubmit!(
+        type: _selectedType,
+        fullName: fullName,
+        phoneNumber: phoneNumber,
+        message: message,
+      );
+      _messageController.clear();
+      _showSuccess();
+      return;
+    }
 
-    _messageController.clear();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${_selectedType.label} submitted. Our team will get back within 48 working hours.',
+    setState(() => _isSubmitting = true);
+    try {
+      await _repository.submitInquiry(
+        HelpdeskSubmission(
+          type: _selectedType.label,
+          name: fullName,
+          phone: phoneNumber,
+          message: message,
+          email: widget.initialEmail ?? '',
         ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      );
+      if (!mounted) return;
+      _messageController.clear();
+      _showSuccess();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Unable to submit inquiry. Please try again.'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  void _showSuccess() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '${_selectedType.label} submitted. Our team will get back within 48 working hours.',
+          ),
+          backgroundColor: AppColors.primaryBlue,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   @override
@@ -192,15 +240,24 @@ class _HelpdeskPageState extends State<HelpdeskPage> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: _handleSubmit,
-                child: const Text(
-                  'Submit',
-                  style: TextStyle(
-                    fontFamily: 'Lato',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                onPressed: _isSubmitting ? null : _handleSubmit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.3,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Submit',
+                        style: TextStyle(
+                          fontFamily: 'Lato',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
               ),
             ),
           ],

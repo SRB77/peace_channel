@@ -3,8 +3,17 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/features/about/views/about_page.dart';
+import 'package:peace_channel/features/auth/controllers/auth_controller.dart';
+import 'package:peace_channel/features/auth/models/user_profile.dart';
+import 'package:peace_channel/features/auth/services/auth_repository.dart';
+import 'package:peace_channel/features/auth/services/version_service.dart';
+import 'package:peace_channel/features/auth/views/auth_gate.dart';
+import 'package:peace_channel/features/auth/views/login_page.dart';
+import 'package:peace_channel/features/auth/views/onboarding_page.dart';
+import 'package:peace_channel/features/auth/views/register_page.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
+import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 import 'package:peace_channel/features/home/services/home_repository.dart';
@@ -12,11 +21,14 @@ import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/models/internship_application.dart';
 import 'package:peace_channel/features/internships/services/internship_repository.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/partners/models/partner_model.dart';
+import 'package:peace_channel/features/partners/services/partners_repository.dart';
 import 'package:peace_channel/features/partners/views/our_partners_page.dart';
 import 'package:peace_channel/features/profile/views/edit_profile_page.dart';
 import 'package:peace_channel/features/profile/views/profile_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/main.dart';
+import 'package:peace_channel/shared/widgets/app_shell.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
 import 'package:peace_channel/shared/widgets/state_views.dart';
@@ -45,6 +57,131 @@ class _FakeInternshipRepository implements InternshipRepository {
   Future<void> submitApplication(InternshipApplication application) async {
     lastSubmitted = application;
   }
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  final StreamController<String?> _uidController =
+      StreamController<String?>.broadcast();
+  UserProfile? _currentProfile;
+
+  void emitUid(String? uid) {
+    _uidController.add(uid);
+  }
+
+  @override
+  Stream<String?> authUidChanges() async* {
+    yield null;
+    yield* _uidController.stream;
+  }
+
+  @override
+  String? get currentUid => _currentProfile?.uid;
+
+  @override
+  Future<UserProfile> fetchProfile(String uid) async {
+    return _currentProfile ??
+        UserProfile(
+          uid: uid,
+          fullName: 'Anto',
+          email: 'anto@peacechannel.org',
+          phone: '9436260435',
+          gender: 'Male',
+          isActive: true,
+          role: 'coordinator',
+          isCoordinatorFlag: true,
+        );
+  }
+
+  @override
+  Future<UserProfile> register({
+    required String fullName,
+    required String email,
+    required String password,
+    required String phone,
+    required String gender,
+  }) async {
+    _currentProfile = UserProfile(
+      uid: 'new-uid',
+      fullName: fullName.trim(),
+      email: email.trim(),
+      phone: phone.trim(),
+      gender: gender,
+      isActive: true,
+      role: 'member',
+      isCoordinatorFlag: false,
+    );
+    return _currentProfile!;
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
+
+  @override
+  Future<UserProfile> signIn({
+    required String email,
+    required String password,
+  }) async {
+    _currentProfile = UserProfile(
+      uid: 'uid-1',
+      fullName: 'Anto',
+      email: email.trim(),
+      phone: '9436260435',
+      gender: 'Male',
+      isActive: true,
+      role: 'coordinator',
+      isCoordinatorFlag: true,
+    );
+    return _currentProfile!;
+  }
+
+  @override
+  Future<UserProfile> updateProfile({
+    required String uid,
+    required String fullName,
+    required String phone,
+    required String gender,
+  }) async {
+    _currentProfile = UserProfile(
+      uid: uid,
+      fullName: fullName.trim(),
+      email: _currentProfile?.email ?? 'anto@peacechannel.org',
+      phone: phone.trim(),
+      gender: gender,
+      isActive: true,
+      role: 'coordinator',
+      isCoordinatorFlag: true,
+    );
+    return _currentProfile!;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _currentProfile = null;
+  }
+}
+
+class _FakePartnersRepository implements PartnersRepository {
+  _FakePartnersRepository({required this.onFetch});
+
+  Future<List<PartnerModel>> Function() onFetch;
+
+  @override
+  Future<List<PartnerModel>> fetchPartners() => onFetch();
+}
+
+class _FakeHelpdeskRepository implements HelpdeskRepository {
+  HelpdeskSubmission? lastSubmission;
+
+  @override
+  Future<void> submitInquiry(HelpdeskSubmission submission) async {
+    lastSubmission = submission;
+  }
+}
+
+class _FakeVersionService extends VersionService {
+  @override
+  Future<AppVersionStatus> checkForUpdate() async =>
+      const AppVersionStatus(updateAvailable: false);
 }
 
 EventModel _sampleEvent({
@@ -324,9 +461,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        PeaceChannelApp(
-          homeTab: HomePage(repository: repo),
-          isCoordinator: true,
+        MaterialApp(
+          home: AppShell(
+            homeTab: HomePage(repository: repo),
+            isCoordinator: true,
+            partnersRepository: _FakePartnersRepository(
+              onFetch: () async => PartnerModel.samplePartners,
+            ),
+            helpdeskRepository: _FakeHelpdeskRepository(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -381,9 +524,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        PeaceChannelApp(
-          homeTab: HomePage(repository: repo),
-          isCoordinator: true,
+        MaterialApp(
+          home: AppShell(
+            homeTab: HomePage(repository: repo),
+            isCoordinator: true,
+            partnersRepository: _FakePartnersRepository(
+              onFetch: () async => PartnerModel.samplePartners,
+            ),
+            helpdeskRepository: _FakeHelpdeskRepository(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -438,12 +587,11 @@ void main() {
       expect(find.byType(PeaceAppBar), findsOneWidget);
       expect(find.byType(PeaceBottomNav), findsOneWidget);
 
-      // Empty submit triggers validation errors.
+      // Prefilled name/phone; empty message triggers validation error.
+      expect(find.text('Chandan'), findsOneWidget);
       await tester.ensureVisible(find.text('Submit'));
       await tester.tap(find.text('Submit'));
       await tester.pumpAndSettle();
-      expect(find.text('Please enter your full name'), findsOneWidget);
-      expect(find.text('Please enter a valid phone number'), findsOneWidget);
       expect(find.text('Please enter your message'), findsOneWidget);
 
       // Toggle to Suggestion, fill valid values, and submit.
@@ -476,4 +624,160 @@ void main() {
       );
     },
   );
+
+  test('UserProfile.fromFirestore handles legacy roles safely', () {
+    final legacyActive = UserProfile.fromFirestore('u1', <String, dynamic>{
+      'fullName': 'Anto',
+      'email': 'anto@example.com',
+      'phone': '9436260435',
+      'isActive': true,
+    });
+    expect(legacyActive.isCoordinator, isTrue);
+    expect(legacyActive.firstName, 'Anto');
+    expect(legacyActive.formattedPhone, '+91-9436260435');
+
+    final member = UserProfile.fromFirestore('u2', <String, dynamic>{
+      'fullName': 'Chandan Kumar',
+      'isActive': true,
+      'role': 'member',
+    });
+    expect(member.isCoordinator, isFalse);
+    expect(member.firstName, 'Chandan');
+  });
+
+  testWidgets(
+    'AuthGate flows from Onboarding -> Login -> Register -> Authenticated Shell',
+    (WidgetTester tester) async {
+      final authRepo = _FakeAuthRepository();
+      final authController = AuthController(repository: authRepo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            authController: authController,
+            versionService: _FakeVersionService(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Onboarding Page 1 -> Page 2 -> LoginPage.
+      expect(find.byType(OnboardingPage), findsOneWidget);
+      expect(find.text('Create Events'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_forward));
+      await tester.pumpAndSettle();
+      expect(find.text('Manage Events'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.check));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.text('Login'), findsOneWidget);
+
+      // Navigate to RegisterPage and back.
+      await tester.tap(find.text('Register'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RegisterPage), findsOneWidget);
+      expect(find.text('Create Account'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+
+      // Sign in -> transitions to PeaceAppBar/PeaceBottomNav shell.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email ID'),
+        'anto@peacechannel.org',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'secret123',
+      );
+      await tester.tap(find.text('Log In'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+    },
+  );
+
+  test('PartnerModel.fromFirestore and HelpdeskSubmission.toFirestore work safely', () {
+    final partner = PartnerModel.fromFirestore('p1', <String, dynamic>{
+      'name': 'BGSS',
+      'location': 'Bongaigaon',
+      'description': 'Partner NGO',
+      'email': 'bgss@example.com',
+      'phone': '8812901901',
+      'website': 'https://peacechannel.in',
+    });
+    expect(partner.id, 'p1');
+    expect(partner.website, 'https://peacechannel.in');
+
+    const submission = HelpdeskSubmission(
+      type: 'Feedback',
+      name: 'Anto',
+      phone: '9436260435',
+      message: 'Great initiative!',
+      email: 'anto@example.com',
+    );
+    final doc = submission.toFirestore(now: DateTime(2026, 12, 2));
+    expect(doc['type'], 'Feedback');
+    expect(doc['added_on'], '2nd December, 2026');
+    expect(doc['email'], 'anto@example.com');
+  });
+
+  testWidgets('OurPartnersPage handles loading, error+retry, and Firestore data', (
+    WidgetTester tester,
+  ) async {
+    var shouldFail = true;
+    final repo = _FakePartnersRepository(
+      onFetch: () async {
+        if (shouldFail) throw Exception('Network error');
+        return <PartnerModel>[PartnerModel.samplePartners.first];
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: OurPartnersPage(repository: repo)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ErrorView), findsOneWidget);
+    shouldFail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bongaigaon Gana Seva Society'), findsOneWidget);
+  });
+
+  testWidgets('HelpdeskPage submits asynchronously via HelpdeskRepository', (
+    WidgetTester tester,
+  ) async {
+    final repo = _FakeHelpdeskRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HelpdeskPage(
+            initialName: 'Anto',
+            initialPhone: '9436260435',
+            initialEmail: 'anto@example.com',
+            repository: repo,
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Enter Message'),
+      'Testing live submission',
+    );
+    await tester.ensureVisible(find.text('Submit'));
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+
+    expect(repo.lastSubmission, isNotNull);
+    expect(repo.lastSubmission!.message, 'Testing live submission');
+    expect(repo.lastSubmission!.email, 'anto@example.com');
+  });
 }

@@ -1,18 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
+import 'package:peace_channel/core/services/external_link_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/features/partners/controllers/partners_controller.dart';
 import 'package:peace_channel/features/partners/models/partner_model.dart';
+import 'package:peace_channel/features/partners/services/partners_repository.dart';
+import 'package:peace_channel/shared/widgets/state_views.dart';
 
 /// Displays Peace Channel's partner schools link and expandable partner
 /// organization cards matching `ourpartner1.jpeg` and `ourpartner2.jpeg`.
 class OurPartnersPage extends StatefulWidget {
   const OurPartnersPage({
     super.key,
-    this.partners = PartnerModel.samplePartners,
+    this.partners,
+    this.repository,
+    this.controller,
     this.onViewSchoolsTap,
   });
 
-  final List<PartnerModel> partners;
+  /// Optional static partner list override (useful for previews/tests).
+  final List<PartnerModel>? partners;
+  final PartnersRepository? repository;
+  final PartnersController? controller;
   final VoidCallback? onViewSchoolsTap;
 
   @override
@@ -20,7 +29,36 @@ class OurPartnersPage extends StatefulWidget {
 }
 
 class _OurPartnersPageState extends State<OurPartnersPage> {
+  PartnersController? _controller;
+  bool _ownsController = false;
   int? _expandedIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.partners == null) {
+      _ownsController = widget.controller == null;
+      _controller = widget.controller ??
+          PartnersController(repository: widget.repository);
+      _controller!.addListener(_onControllerChanged);
+      _controller!.loadPartners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_onControllerChanged);
+    if (_ownsController) {
+      _controller?.dispose();
+    }
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   void _togglePartner(int index) {
     setState(() {
@@ -33,69 +71,125 @@ class _OurPartnersPageState extends State<OurPartnersPage> {
       widget.onViewSchoolsTap!();
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Partner schools directory coming soon.'),
-        behavior: SnackBarBehavior.floating,
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Partner Schools'),
+        content: const Text(
+          'Peace Channel collaborates with partner schools and colleges across '
+          'Nagaland and Northeast India through Peace Clubs and Peer Mediation '
+          'forums. Full school directory sync is coming soon.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Our Partners',
-            style: TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 24,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Organizations partnered with us to serve the public and join the peace movement',
-            style: TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 15,
-              height: 1.4,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 20),
-          _PartnerSchoolsCard(onTap: _handleViewSchoolsTap),
-          const SizedBox(height: 22),
-          const Text(
-            'List of our partners',
-            style: TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          ...List.generate(widget.partners.length, (index) {
-            final partner = widget.partners[index];
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: index == widget.partners.length - 1 ? 0 : 14,
+    final partnersList = widget.partners;
+
+    return RefreshIndicator(
+      color: AppColors.primaryBlue,
+      onRefresh: () async {
+        if (_controller != null) {
+          await _controller!.refresh();
+        }
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Our Partners',
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
               ),
-              child: _PartnerAccordionCard(
-                indexNumber: index + 1,
-                partner: partner,
-                isExpanded: _expandedIndex == index,
-                onTap: () => _togglePartner(index),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Organizations partnered with us to serve the public and join the peace movement',
+              style: TextStyle(
+                fontFamily: 'Lato',
+                fontSize: 15,
+                height: 1.4,
+                color: AppColors.textPrimary,
               ),
-            );
-          }),
-        ],
+            ),
+            const SizedBox(height: 20),
+            _PartnerSchoolsCard(onTap: _handleViewSchoolsTap),
+            const SizedBox(height: 22),
+            const Text(
+              'List of our partners',
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (partnersList != null)
+              _buildPartnerCards(partnersList)
+            else
+              _buildControllerBody(),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildControllerBody() {
+    final controller = _controller!;
+    switch (controller.status) {
+      case PartnersStatus.loading:
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: LoadingView(message: 'Loading partners...'),
+        );
+      case PartnersStatus.error:
+        return ErrorView(
+          message: controller.errorMessage ?? 'Unable to load partners.',
+          onRetry: controller.loadPartners,
+        );
+      case PartnersStatus.empty:
+        return EmptyView(
+          title: 'No partners found',
+          subtitle: 'Pull down to refresh the partner directory.',
+          actionLabel: 'Refresh',
+          onAction: controller.refresh,
+        );
+      case PartnersStatus.success:
+        return _buildPartnerCards(controller.partners);
+    }
+  }
+
+  Widget _buildPartnerCards(List<PartnerModel> partners) {
+    return Column(
+      children: List.generate(partners.length, (index) {
+        final partner = partners[index];
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: index == partners.length - 1 ? 0 : 14,
+          ),
+          child: _PartnerAccordionCard(
+            indexNumber: index + 1,
+            partner: partner,
+            isExpanded: _expandedIndex == index,
+            onTap: () => _togglePartner(index),
+          ),
+        );
+      }),
     );
   }
 }
@@ -267,17 +361,40 @@ class _PartnerAccordionCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      _ContactRow(
-                        icon: Icons.mail_outline,
-                        label: 'Email:',
-                        value: partner.email,
-                      ),
-                      const SizedBox(height: 10),
-                      _ContactRow(
-                        icon: Icons.phone_outlined,
-                        label: 'Phone:',
-                        value: partner.phone,
-                      ),
+                      if (partner.email.isNotEmpty)
+                        _ContactRow(
+                          icon: Icons.mail_outline,
+                          label: 'Email:',
+                          value: partner.email,
+                          onTap: () => ExternalLinkService.openEmail(
+                            context,
+                            partner.email,
+                          ),
+                        ),
+                      if (partner.phone.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _ContactRow(
+                          icon: Icons.phone_outlined,
+                          label: 'Phone:',
+                          value: partner.phone,
+                          onTap: () => ExternalLinkService.openPhone(
+                            context,
+                            partner.phone,
+                          ),
+                        ),
+                      ],
+                      if (partner.website.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _ContactRow(
+                          icon: Icons.language_outlined,
+                          label: 'Website:',
+                          value: partner.website,
+                          onTap: () => ExternalLinkService.openUrl(
+                            context,
+                            partner.website,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -299,41 +416,50 @@ class _ContactRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: AppColors.textPrimary),
-        const SizedBox(width: 10),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Lato',
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontFamily: 'Lato',
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              color: AppColors.primaryBlue,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: AppColors.textPrimary),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: const TextStyle(
+                fontFamily: 'Lato',
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
-            overflow: TextOverflow.ellipsis,
-          ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                value,
+                style: const TextStyle(
+                  fontFamily: 'Lato',
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.primaryBlue,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

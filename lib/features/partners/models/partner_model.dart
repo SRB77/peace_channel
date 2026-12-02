@@ -1,29 +1,39 @@
 /// Data model representing an organizational partner of Peace Channel.
 class PartnerModel {
   const PartnerModel({
+    this.id = '',
     required this.name,
     required this.location,
     required this.description,
     required this.email,
     required this.phone,
+    this.website = '',
   });
 
+  final String id;
   final String name;
   final String location;
   final String description;
   final String email;
   final String phone;
+  final String website;
 
-  /// Null-safe factory for future Firestore `partners` collection integration.
-  factory PartnerModel.fromMap(Map<String, dynamic> data) {
+  /// Null-safe factory for Firestore `partners` collection documents.
+  factory PartnerModel.fromFirestore(String id, Map<String, dynamic> data) {
     return PartnerModel(
-      name: (data['name'] as String?)?.trim() ?? 'Partner Organization',
-      location: (data['location'] as String?)?.trim() ?? '',
-      description: (data['description'] as String?)?.trim() ?? '',
-      email: (data['email'] as String?)?.trim() ?? '',
-      phone: (data['phone'] as String?)?.trim() ?? '',
+      id: id,
+      name: (data['name'] ?? 'Partner Organization').toString().trim(),
+      location: (data['location'] ?? '').toString().trim(),
+      description: (data['description'] ?? '').toString().trim(),
+      email: (data['email'] ?? '').toString().trim(),
+      phone: (data['phone'] ?? '').toString().trim(),
+      website: (data['website'] ?? '').toString().trim(),
     );
   }
+
+  /// Null-safe factory for legacy maps.
+  factory PartnerModel.fromMap(Map<String, dynamic> data) =>
+      PartnerModel.fromFirestore('', data);
 
   /// Sample partner organizations matching `ourpartner1.jpeg` and `ourpartner2.jpeg`.
   static const List<PartnerModel> samplePartners = [

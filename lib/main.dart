@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/services/firebase_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/features/auth/views/auth_gate.dart';
 import 'package:peace_channel/shared/widgets/app_shell.dart';
 
 Future<void> main() async {
@@ -22,10 +23,12 @@ class PeaceChannelApp extends StatelessWidget {
       title: 'Peace Channel',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: AppShell(
-        homeTab: homeTab,
-        isCoordinator: isCoordinator,
-      ),
+      home: homeTab != null
+          ? AppShell(
+              homeTab: homeTab,
+              isCoordinator: isCoordinator,
+            )
+          : const AuthGate(),
     );
   }
 }

@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:peace_channel/core/services/external_link_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/about/views/about_page.dart';
+import 'package:peace_channel/features/auth/models/user_profile.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
+import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/partners/services/partners_repository.dart';
 import 'package:peace_channel/features/partners/views/our_partners_page.dart';
 import 'package:peace_channel/features/profile/views/edit_profile_page.dart';
 import 'package:peace_channel/features/profile/views/profile_page.dart';
@@ -18,19 +24,33 @@ class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     this.homeTab,
+    this.userProfile,
     this.isCoordinator = true,
     this.onNotificationTap,
     this.onDonateTap,
+    this.onLogoutTap,
+    this.onUpdateProfile,
+    this.partnersRepository,
+    this.helpdeskRepository,
   });
 
   /// Optional override for Tab 0 (`Home`). Defaults to [HomePage].
   final Widget? homeTab;
+
+  /// Authenticated user profile used to populate Profile, Helpdesk, and
+  /// Create Event greetings.
+  final UserProfile? userProfile;
 
   /// Switches between 4-tab Member mode and 5-tab Coordinator mode.
   final bool isCoordinator;
 
   final VoidCallback? onNotificationTap;
   final VoidCallback? onDonateTap;
+  final VoidCallback? onLogoutTap;
+  final FutureOr<bool> Function(String name, String phone, String gender)?
+      onUpdateProfile;
+  final PartnersRepository? partnersRepository;
+  final HelpdeskRepository? helpdeskRepository;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -77,19 +97,39 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildProfileTab() {
+    final profile = widget.userProfile;
+    final displayName = profile?.fullName ?? 'Chandan';
+    final displayEmail = profile?.email ?? 'sarumanoj86@gmail.com';
+    final displayPhone = profile?.formattedPhone ?? '+91-9692731485';
+    final rawPhone = profile?.phone ?? '9692731485';
+    final gender = profile?.gender ?? 'Male';
+    final avatarUrl =
+        (profile != null && profile.avatarUrl.isNotEmpty) ? profile.avatarUrl : null;
+
     return Navigator(
       key: _profileNavigatorKey,
       onGenerateRoute: (settings) {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (navContext) => ProfilePage(
+            name: displayName,
+            email: displayEmail,
+            phone: displayPhone,
+            avatarUrl: avatarUrl,
             onEditProfileTap: () => _pushProfileSubpage(
               navContext,
-              const EditProfilePage(showAppBar: false),
+              EditProfilePage(
+                showAppBar: false,
+                initialName: displayName,
+                initialPhone: rawPhone,
+                initialGender: gender,
+                avatarUrl: avatarUrl,
+                onSave: widget.onUpdateProfile,
+              ),
             ),
             onPartnersTap: () => _pushProfileSubpage(
               navContext,
-              const OurPartnersPage(),
+              OurPartnersPage(repository: widget.partnersRepository),
             ),
             onAboutTap: () => _pushProfileSubpage(
               navContext,
@@ -97,10 +137,15 @@ class _AppShellState extends State<AppShell> {
             ),
             onHelpdeskTap: () => _pushProfileSubpage(
               navContext,
-              const HelpdeskPage(),
+              HelpdeskPage(
+                initialName: displayName,
+                initialPhone: displayPhone,
+                initialEmail: displayEmail,
+                repository: widget.helpdeskRepository,
+              ),
             ),
-            onShareTap: () => _showComingSoon('Share the app'),
-            onLogoutTap: () => _showComingSoon('Logout'),
+            onShareTap: () => ExternalLinkService.shareApp(context),
+            onLogoutTap: widget.onLogoutTap ?? () => _showComingSoon('Logout'),
           ),
         );
       },
@@ -109,10 +154,16 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final profile = widget.userProfile;
     final pages = <Widget>[
       widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
       const UnSdgPage(),
-      if (widget.isCoordinator) const CreateEventPage(),
+      if (widget.isCoordinator)
+        CreateEventPage(
+          userName: profile?.firstName ?? 'Anto',
+          avatarUrl:
+              (profile != null && profile.avatarUrl.isNotEmpty) ? profile.avatarUrl : null,
+        ),
       const VolunteerPage(),
       _buildProfileTab(),
     ];
@@ -123,7 +174,8 @@ class _AppShellState extends State<AppShell> {
       appBar: PeaceAppBar(
         onNotificationTap:
             widget.onNotificationTap ?? () => _showComingSoon('Notifications'),
-        onDonateTap: widget.onDonateTap ?? () => _showComingSoon('Donate'),
+        onDonateTap: widget.onDonateTap ??
+            () => ExternalLinkService.openWebsite(context),
       ),
       body: IndexedStack(
         index: safeIndex,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
+import 'package:peace_channel/core/services/external_link_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 
 /// Displays Peace Channel's mission statement, hero banner, and website link
@@ -23,12 +24,7 @@ class AboutPage extends StatelessWidget {
       onOpenWebsiteTap!();
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Opening https://peacechannel.in'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ExternalLinkService.openWebsite(context);
   }
 
   @override

@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 
 /// Profile editing screen with avatar, gender toggle, underline fields,
-/// validation, and save action.
+/// validation, and async save action.
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({
     super.key,
@@ -19,7 +21,8 @@ class EditProfilePage extends StatefulWidget {
   final String initialPhone;
   final String initialGender;
   final String? avatarUrl;
-  final void Function(String name, String phone, String gender)? onSave;
+  final FutureOr<bool> Function(String name, String phone, String gender)?
+      onSave;
   final bool showAppBar;
 
   @override
@@ -31,6 +34,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
   late String _selectedGender;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -57,22 +61,45 @@ class _EditProfilePageState extends State<EditProfilePage> {
     return digitsOnly;
   }
 
-  void _handleSave() {
+  Future<void> _handleSave() async {
+    if (_isSaving) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
+    FocusScope.of(context).unfocus();
     final trimmedName = _nameController.text.trim();
     final trimmedPhone = _phoneController.text.trim();
 
-    widget.onSave?.call(trimmedName, trimmedPhone, _selectedGender);
+    setState(() => _isSaving = true);
+    var saved = true;
+    try {
+      final callback = widget.onSave;
+      if (callback != null) {
+        saved = await callback(trimmedName, trimmedPhone, _selectedGender);
+      }
+    } catch (_) {
+      saved = false;
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile updated successfully'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            saved
+                ? 'Profile updated successfully'
+                : 'Unable to update profile. Please try again.',
+          ),
+          backgroundColor: saved ? AppColors.primaryBlue : AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   InputDecoration _underlineDecoration({
@@ -198,7 +225,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _handleSave,
+                  onPressed: _isSaving ? null : _handleSave,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryBlue,
                     foregroundColor: Colors.white,
@@ -212,7 +239,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  child: const Text('Save'),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.3,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save'),
                 ),
               ),
             ],

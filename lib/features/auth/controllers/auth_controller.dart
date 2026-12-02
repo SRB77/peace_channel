@@ -1,0 +1,227 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:peace_channel/features/auth/models/user_profile.dart';
+import 'package:peace_channel/features/auth/services/auth_repository.dart';
+
+/// Authentication lifecycle states for [AuthController].
+enum AuthStatus {
+  initializing,
+  unauthenticated,
+  authenticated,
+}
+
+/// Coordinates authentication state, profile loading, and error mapping.
+class AuthController extends ChangeNotifier {
+  AuthController({AuthRepository? repository})
+      : _repository = repository ?? FirebaseAuthRepository() {
+    _init();
+  }
+
+  final AuthRepository _repository;
+
+  StreamSubscription<String?>? _authSub;
+  AuthStatus _status = AuthStatus.initializing;
+  UserProfile? _profile;
+  bool _isBusy = false;
+  String? _errorMessage;
+
+  AuthStatus get status => _status;
+  UserProfile? get profile => _profile;
+  bool get isBusy => _isBusy;
+  String? get errorMessage => _errorMessage;
+
+  void _init() {
+    _authSub = _repository.authUidChanges().listen(
+      (uid) => unawaited(_handleAuthUidChanged(uid)),
+      onError: (_) {
+        _profile = null;
+        _status = AuthStatus.unauthenticated;
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> _handleAuthUidChanged(String? uid) async {
+    if (uid == null || uid.isEmpty) {
+      _profile = null;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+      return;
+    }
+
+    try {
+      final fetched = await _repository.fetchProfile(uid);
+      _profile = fetched;
+      _status = AuthStatus.authenticated;
+    } catch (_) {
+      _profile = UserProfile(
+        uid: uid,
+        fullName: 'Peace Channel Member',
+        email: '',
+        phone: '',
+        gender: 'Male',
+        isActive: true,
+        role: 'member',
+        isCoordinatorFlag: false,
+      );
+      _status = AuthStatus.authenticated;
+    }
+    notifyListeners();
+  }
+
+  Future<bool> signIn({
+    required String email,
+    required String password,
+  }) async {
+    if (_isBusy) return false;
+    _isBusy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _profile = await _repository.signIn(email: email, password: password);
+      _status = AuthStatus.authenticated;
+      return true;
+    } catch (error) {
+      _errorMessage = _mapAuthError(error);
+      return false;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> register({
+    required String fullName,
+    required String email,
+    required String password,
+    required String phone,
+    required String gender,
+  }) async {
+    if (_isBusy) return false;
+    _isBusy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _profile = await _repository.register(
+        fullName: fullName,
+        email: email,
+        password: password,
+        phone: phone,
+        gender: gender,
+      );
+      _status = AuthStatus.authenticated;
+      return true;
+    } catch (error) {
+      _errorMessage = _mapAuthError(error);
+      return false;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> sendPasswordReset(String email) async {
+    if (_isBusy) return false;
+    _isBusy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.sendPasswordReset(email);
+      return true;
+    } catch (error) {
+      _errorMessage = _mapAuthError(error);
+      return false;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> updateProfile({
+    required String fullName,
+    required String phone,
+    required String gender,
+  }) async {
+    final uid = _profile?.uid ?? _repository.currentUid;
+    if (uid == null || uid.isEmpty) {
+      _errorMessage = 'Please sign in to update your profile.';
+      notifyListeners();
+      return false;
+    }
+    if (_isBusy) return false;
+
+    _isBusy = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _profile = await _repository.updateProfile(
+        uid: uid,
+        fullName: fullName,
+        phone: phone,
+        gender: gender,
+      );
+      return true;
+    } catch (error) {
+      _errorMessage = _mapAuthError(error);
+      return false;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOut() async {
+    _isBusy = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _repository.signOut();
+      _profile = null;
+      _status = AuthStatus.unauthenticated;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  String _mapAuthError(Object error) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          return 'Invalid email or password. Please try again.';
+        case 'invalid-email':
+          return 'Please enter a valid email address.';
+        case 'email-already-in-use':
+          return 'An account with this email already exists.';
+        case 'weak-password':
+          return 'Password must be at least 6 characters.';
+        case 'network-request-failed':
+          return 'No internet connection. Please check your network.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please wait a moment and try again.';
+        default:
+          return error.message ?? 'Authentication failed. Please try again.';
+      }
+    }
+    final text = error
+        .toString()
+        .replaceFirst('Exception: ', '')
+        .replaceFirst('Bad state: ', '')
+        .trim();
+    return text.isNotEmpty ? text : 'Authentication failed. Please try again.';
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+}
