@@ -36,8 +36,18 @@ class FirestoreInternshipRepository implements InternshipRepository {
     }
 
     try {
-      final doc = await _db.collection('users').doc(user.uid).get();
-      final data = doc.data();
+      var doc = await _db.collection('users').doc(user.uid).get();
+      var data = doc.data();
+      if (data == null) {
+        final byUid = await _db
+            .collection('users')
+            .where('userID', isEqualTo: user.uid)
+            .limit(1)
+            .get();
+        if (byUid.docs.isNotEmpty) {
+          data = byUid.docs.first.data();
+        }
+      }
       if (data == null) {
         return VolunteerPrefill(
           uid: user.uid,
@@ -47,7 +57,9 @@ class FirestoreInternshipRepository implements InternshipRepository {
       }
       return VolunteerPrefill(
         uid: user.uid,
-        fullName: (data['fullName'] ?? user.displayName ?? '').toString().trim(),
+        fullName: (data['fullName'] ?? data['name'] ?? user.displayName ?? '')
+            .toString()
+            .trim(),
         email: (data['email'] ?? user.email ?? '').toString().trim(),
         phone: (data['phone'] ?? '').toString().trim(),
       );

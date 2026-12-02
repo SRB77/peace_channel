@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/shared/widgets/user_avatar.dart';
 
 /// Profile hub screen displaying the user's summary card and navigation menu.
 class ProfilePage extends StatelessWidget {
@@ -58,7 +59,7 @@ class ProfilePage extends StatelessWidget {
         onTap: onAboutTap,
       ),
       _ProfileMenuItemData(
-        icon: Icons.sms_outlined,
+        icon: Icons.chat_outlined,
         label: 'Helpdesk / Support',
         onTap: onHelpdeskTap,
       ),
@@ -116,18 +117,17 @@ class _ProfileSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFECEFF3)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x16000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
+            color: Color(0x18000000),
+            blurRadius: 12,
+            offset: Offset(0, 3),
           ),
         ],
       ),
       child: Row(
         children: [
-          _ProfileAvatar(avatarUrl: avatarUrl, size: 94),
+          UserAvatar(avatarUrl: avatarUrl, size: 96),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -201,12 +201,11 @@ class _ProfileMenuCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFECEFF3)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x16000000),
-            blurRadius: 10,
-            offset: Offset(0, 2),
+            color: Color(0x18000000),
+            blurRadius: 12,
+            offset: Offset(0, 3),
           ),
         ],
       ),
@@ -246,10 +245,10 @@ class _ProfileMenuRow extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF3FB),
+                  color: const Color(0xFFE7F0FD),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
@@ -280,55 +279,6 @@ class _ProfileMenuRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({
-    required this.size,
-    this.avatarUrl,
-  });
-
-  final String? avatarUrl;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasNetworkAvatar = avatarUrl != null && avatarUrl!.trim().isNotEmpty;
-
-    return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: AppColors.primaryBlue,
-          width: 2.5,
-        ),
-      ),
-      child: ClipOval(
-        child: hasNetworkAvatar
-            ? Image.network(
-                avatarUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _fallbackAvatar(),
-              )
-            : _fallbackAvatar(),
-      ),
-    );
-  }
-
-  Widget _fallbackAvatar() {
-    return Container(
-      color: AppColors.lightTint,
-      alignment: Alignment.center,
-      child: const Icon(
-        Icons.person,
-        size: 48,
-        color: AppColors.primaryBlue,
       ),
     );
   }

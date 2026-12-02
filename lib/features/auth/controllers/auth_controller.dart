@@ -51,15 +51,27 @@ class AuthController extends ChangeNotifier {
       return;
     }
 
+    // Avoid overwriting a profile just loaded by signIn() or register().
+    if (_status == AuthStatus.authenticated &&
+        _profile != null &&
+        _profile!.uid == uid) {
+      return;
+    }
+
     try {
       final fetched = await _repository.fetchProfile(uid);
       _profile = fetched;
       _status = AuthStatus.authenticated;
-    } catch (_) {
-      _profile = UserProfile(
+    } catch (error) {
+      debugPrint('AuthController._handleAuthUidChanged($uid) error: $error');
+      final currentUser = FirebaseAuth.instance.currentUser;
+      _profile ??= UserProfile(
         uid: uid,
-        fullName: 'Peace Channel Member',
-        email: '',
+        docId: uid,
+        fullName: currentUser?.displayName?.trim().isNotEmpty == true
+            ? currentUser!.displayName!.trim()
+            : 'Peace Channel Member',
+        email: currentUser?.email ?? '',
         phone: '',
         gender: 'Male',
         isActive: true,

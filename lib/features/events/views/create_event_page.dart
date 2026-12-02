@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
+import 'package:peace_channel/shared/widgets/user_avatar.dart';
 
 /// Screen allowing field animators to search and choose a Peace Channel event
 /// type to create.
@@ -202,68 +203,13 @@ class _GreetingHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        _UserAvatar(avatarUrl: avatarUrl, userName: userName),
-      ],
-    );
-  }
-}
-
-class _UserAvatar extends StatelessWidget {
-  const _UserAvatar({
-    required this.avatarUrl,
-    required this.userName,
-  });
-
-  final String? avatarUrl;
-  final String userName;
-
-  @override
-  Widget build(BuildContext context) {
-    final trimmedUrl = avatarUrl?.trim();
-    final hasImage = trimmedUrl != null && trimmedUrl.isNotEmpty;
-
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.lightTint,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: hasImage
-          ? Image.network(
-              trimmedUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _AvatarFallback(userName: userName),
-            )
-          : _AvatarFallback(userName: userName),
-    );
-  }
-}
-
-class _AvatarFallback extends StatelessWidget {
-  const _AvatarFallback({required this.userName});
-
-  final String userName;
-
-  @override
-  Widget build(BuildContext context) {
-    final trimmed = userName.trim();
-    if (trimmed.isEmpty) {
-      return const Icon(
-        Icons.person_outline,
-        color: AppColors.primaryBlue,
-        size: 28,
-      );
-    }
-    return Center(
-      child: Text(
-        trimmed[0].toUpperCase(),
-        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-          color: AppColors.primaryBlue,
-          fontWeight: FontWeight.w700,
+        UserAvatar(
+          size: 56,
+          avatarUrl: avatarUrl,
+          fallbackInitial: userName,
+          borderWidth: 1.5,
         ),
-      ),
+      ],
     );
   }
 }

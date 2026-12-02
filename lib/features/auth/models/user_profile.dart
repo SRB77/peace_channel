@@ -6,6 +6,7 @@
 class UserProfile {
   const UserProfile({
     required this.uid,
+    this.docId = '',
     required this.fullName,
     required this.email,
     required this.phone,
@@ -17,6 +18,7 @@ class UserProfile {
   });
 
   final String uid;
+  final String docId;
   final String fullName;
   final String email;
   final String phone;
@@ -29,20 +31,33 @@ class UserProfile {
   factory UserProfile.fromFirestore(
     String uid,
     Map<String, dynamic> data, {
+    String? docId,
     String fallbackEmail = '',
     String fallbackName = '',
   }) {
-    final rawName = (data['fullName'] ?? fallbackName).toString().trim();
+    final rawName =
+        (data['fullName'] ?? data['name'] ?? data['displayName'] ?? fallbackName)
+            .toString()
+            .trim();
     final rawEmail = (data['email'] ?? fallbackEmail).toString().trim();
-    final rawPhone = (data['phone'] ?? '').toString().trim();
+    final rawPhone =
+        (data['phone'] ?? data['phoneNumber'] ?? data['mobile'] ?? '')
+            .toString()
+            .trim();
     final rawGender = (data['gender'] ?? 'Male').toString().trim();
     final rawRole = (data['role'] ?? '').toString().trim();
-    final rawDataset = (data['dataset'] ?? data['avatarUrl'] ?? '')
+    final rawDataset = (data['dataset'] ??
+            data['avatarUrl'] ??
+            data['photo'] ??
+            data['profileImage'] ??
+            data['image'] ??
+            '')
         .toString()
         .trim();
 
     return UserProfile(
       uid: uid,
+      docId: (docId != null && docId.isNotEmpty) ? docId : uid,
       fullName: rawName.isNotEmpty ? rawName : 'Peace Channel Member',
       email: rawEmail,
       phone: rawPhone,

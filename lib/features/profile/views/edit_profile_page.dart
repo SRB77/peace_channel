@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/shared/widgets/user_avatar.dart';
 
 /// Profile editing screen with avatar, gender toggle, underline fields,
 /// validation, and async save action.
@@ -145,7 +145,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              _EditProfileAvatar(avatarUrl: widget.avatarUrl),
+              UserAvatar(
+                size: 118,
+                avatarUrl: widget.avatarUrl,
+                fallbackInitial: widget.initialName,
+              ),
               const SizedBox(height: 30),
               Row(
                 children: [
@@ -270,55 +274,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         title: const Text('Edit Profile'),
       ),
       body: content,
-    );
-  }
-}
-
-class _EditProfileAvatar extends StatelessWidget {
-  const _EditProfileAvatar({this.avatarUrl});
-
-  final String? avatarUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasNetworkAvatar = avatarUrl != null && avatarUrl!.trim().isNotEmpty;
-
-    return Container(
-      width: 118,
-      height: 118,
-      padding: const EdgeInsets.all(2.5),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: AppColors.primaryBlue,
-          width: 2.5,
-        ),
-      ),
-      child: ClipOval(
-        child: hasNetworkAvatar
-            ? Image.network(
-                avatarUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _fallbackAvatar(),
-              )
-            : _fallbackAvatar(),
-      ),
-    );
-  }
-
-  Widget _fallbackAvatar() {
-    return Container(
-      color: AppColors.lightTint,
-      alignment: Alignment.center,
-      child: Image.asset(
-        AppAssets.splash,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const Icon(
-          Icons.person,
-          size: 56,
-          color: AppColors.primaryBlue,
-        ),
-      ),
     );
   }
 }

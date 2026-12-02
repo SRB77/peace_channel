@@ -59,7 +59,28 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
+  late final ValueNotifier<UserProfile?> _profileNotifier;
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _profileNotifier = ValueNotifier<UserProfile?>(widget.userProfile);
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.userProfile != oldWidget.userProfile) {
+      _profileNotifier.value = widget.userProfile;
+    }
+  }
+
+  @override
+  void dispose() {
+    _profileNotifier.dispose();
+    super.dispose();
+  }
 
   int get _profileTabIndex => widget.isCoordinator ? 4 : 3;
 
@@ -97,55 +118,62 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildProfileTab() {
-    final profile = widget.userProfile;
-    final displayName = profile?.fullName ?? 'Chandan';
-    final displayEmail = profile?.email ?? 'sarumanoj86@gmail.com';
-    final displayPhone = profile?.formattedPhone ?? '+91-9692731485';
-    final rawPhone = profile?.phone ?? '9692731485';
-    final gender = profile?.gender ?? 'Male';
-    final avatarUrl =
-        (profile != null && profile.avatarUrl.isNotEmpty) ? profile.avatarUrl : null;
-
     return Navigator(
       key: _profileNavigatorKey,
       onGenerateRoute: (settings) {
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (navContext) => ProfilePage(
-            name: displayName,
-            email: displayEmail,
-            phone: displayPhone,
-            avatarUrl: avatarUrl,
-            onEditProfileTap: () => _pushProfileSubpage(
-              navContext,
-              EditProfilePage(
-                showAppBar: false,
-                initialName: displayName,
-                initialPhone: rawPhone,
-                initialGender: gender,
+          builder: (navContext) => ValueListenableBuilder<UserProfile?>(
+            valueListenable: _profileNotifier,
+            builder: (context, profile, _) {
+              final displayName = profile?.fullName ?? 'Chandan';
+              final displayEmail = profile?.email ?? 'sarumanoj86@gmail.com';
+              final displayPhone = profile?.formattedPhone ?? '+91-9692731485';
+              final rawPhone = profile?.phone ?? '9692731485';
+              final gender = profile?.gender ?? 'Male';
+              final avatarUrl =
+                  (profile != null && profile.avatarUrl.isNotEmpty)
+                      ? profile.avatarUrl
+                      : null;
+
+              return ProfilePage(
+                name: displayName,
+                email: displayEmail,
+                phone: displayPhone,
                 avatarUrl: avatarUrl,
-                onSave: widget.onUpdateProfile,
-              ),
-            ),
-            onPartnersTap: () => _pushProfileSubpage(
-              navContext,
-              OurPartnersPage(repository: widget.partnersRepository),
-            ),
-            onAboutTap: () => _pushProfileSubpage(
-              navContext,
-              const AboutPage(),
-            ),
-            onHelpdeskTap: () => _pushProfileSubpage(
-              navContext,
-              HelpdeskPage(
-                initialName: displayName,
-                initialPhone: displayPhone,
-                initialEmail: displayEmail,
-                repository: widget.helpdeskRepository,
-              ),
-            ),
-            onShareTap: () => ExternalLinkService.shareApp(context),
-            onLogoutTap: widget.onLogoutTap ?? () => _showComingSoon('Logout'),
+                onEditProfileTap: () => _pushProfileSubpage(
+                  navContext,
+                  EditProfilePage(
+                    showAppBar: false,
+                    initialName: displayName,
+                    initialPhone: rawPhone,
+                    initialGender: gender,
+                    avatarUrl: avatarUrl,
+                    onSave: widget.onUpdateProfile,
+                  ),
+                ),
+                onPartnersTap: () => _pushProfileSubpage(
+                  navContext,
+                  OurPartnersPage(repository: widget.partnersRepository),
+                ),
+                onAboutTap: () => _pushProfileSubpage(
+                  navContext,
+                  const AboutPage(),
+                ),
+                onHelpdeskTap: () => _pushProfileSubpage(
+                  navContext,
+                  HelpdeskPage(
+                    initialName: displayName,
+                    initialPhone: displayPhone,
+                    initialEmail: displayEmail,
+                    repository: widget.helpdeskRepository,
+                  ),
+                ),
+                onShareTap: () => ExternalLinkService.shareApp(context),
+                onLogoutTap:
+                    widget.onLogoutTap ?? () => _showComingSoon('Logout'),
+              );
+            },
           ),
         );
       },

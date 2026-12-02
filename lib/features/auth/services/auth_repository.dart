@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:peace_channel/core/services/firebase_service.dart';
 import 'package:peace_channel/features/auth/models/user_profile.dart';
 
@@ -164,21 +165,12 @@ class FirebaseAuthRepository implements AuthRepository {
         ? fallbackName
         : (currentUser?.displayName ?? '');
 
-    DocumentSnapshot<Map<String, dynamic>> doc;
-    try {
-      doc = await _db.collection('users').doc(uid).get(
-            const GetOptions(source: Source.serverAndCache),
-          );
-    } on FirebaseException {
-      doc = await _db.collection('users').doc(uid).get(
-            const GetOptions(source: Source.cache),
-          );
-    }
-
-    final data = doc.data();
-    if (data == null) {
+    final resolvedDoc = await _findUserDoc(uid, email: resolvedEmail);
+    final data = resolvedDoc?.data();
+    if (resolvedDoc == null || data == null) {
       return UserProfile(
         uid: uid,
+        docId: uid,
         fullName: resolvedName.isNotEmpty ? resolvedName : 'Peace Channel Member',
         email: resolvedEmail,
         phone: '',
@@ -189,12 +181,56 @@ class FirebaseAuthRepository implements AuthRepository {
       );
     }
 
-    return UserProfile.fromFirestore(
+    final profile = UserProfile.fromFirestore(
       uid,
       data,
+      docId: resolvedDoc.id,
       fallbackEmail: resolvedEmail,
       fallbackName: resolvedName,
     );
+    debugPrint(
+      'AuthRepository.fetchProfile($uid): doc=${resolvedDoc.id}, '
+      'name=${profile.fullName}, hasAvatar=${profile.avatarUrl.isNotEmpty}',
+    );
+    return profile;
+  }
+
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _findUserDoc(
+    String uid, {
+    String email = '',
+  }) async {
+    Future<DocumentSnapshot<Map<String, dynamic>>?> queryWithSource(
+      Source source,
+    ) async {
+      final byId = await _db
+          .collection('users')
+          .doc(uid)
+          .get(GetOptions(source: source));
+      if (byId.exists && byId.data() != null) return byId;
+
+      final byUidField = await _db
+          .collection('users')
+          .where('userID', isEqualTo: uid)
+          .limit(1)
+          .get(GetOptions(source: source));
+      if (byUidField.docs.isNotEmpty) return byUidField.docs.first;
+
+      if (email.isNotEmpty) {
+        final byEmail = await _db
+            .collection('users')
+            .where('email', isEqualTo: email)
+            .limit(1)
+            .get(GetOptions(source: source));
+        if (byEmail.docs.isNotEmpty) return byEmail.docs.first;
+      }
+      return null;
+    }
+
+    try {
+      return await queryWithSource(Source.serverAndCache);
+    } on FirebaseException {
+      return await queryWithSource(Source.cache);
+    }
   }
 
   @override
@@ -207,8 +243,11 @@ class FirebaseAuthRepository implements AuthRepository {
     _ensureInitialized();
     final trimmedName = fullName.trim();
     final trimmedPhone = phone.trim();
+    final currentEmail = _auth.currentUser?.email ?? '';
+    final existingDoc = await _findUserDoc(uid, email: currentEmail);
+    final targetDocId = existingDoc?.id ?? uid;
 
-    await _db.collection('users').doc(uid).set(
+    await _db.collection('users').doc(targetDocId).set(
       <String, dynamic>{
         'userID': uid,
         'fullName': trimmedName,
