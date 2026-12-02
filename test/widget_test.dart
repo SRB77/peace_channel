@@ -2,12 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:peace_channel/features/about/views/about_page.dart';
+import 'package:peace_channel/features/events/models/event_category.dart';
+import 'package:peace_channel/features/events/views/create_event_page.dart';
+import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 import 'package:peace_channel/features/home/services/home_repository.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/models/internship_application.dart';
 import 'package:peace_channel/features/internships/services/internship_repository.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/partners/views/our_partners_page.dart';
+import 'package:peace_channel/features/profile/views/edit_profile_page.dart';
+import 'package:peace_channel/features/profile/views/profile_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/main.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
@@ -304,6 +311,167 @@ void main() {
       expect(repo.lastSubmitted!.duration, '30');
       expect(
         find.text('Internship application submitted successfully!'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Tab 2 CreateEventPage renders 11 categories and filters via search',
+    (WidgetTester tester) async {
+      final repo = _FakeHomeRepository(
+        onFetch: () async => <EventModel>[],
+      );
+
+      await tester.pumpWidget(
+        PeaceChannelApp(
+          homeTab: HomePage(repository: repo),
+          isCoordinator: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel('Create'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CreateEventPage), findsOneWidget);
+      expect(find.text('Choose Event Type'), findsOneWidget);
+      expect(EventCategory.all.length, 11);
+
+      final pageScrollable = find
+          .descendant(
+            of: find.byType(CreateEventPage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+
+      for (final category in EventCategory.all) {
+        final labelFinder = find.text(category.title);
+        await tester.scrollUntilVisible(
+          labelFinder,
+          200,
+          scrollable: pageScrollable,
+        );
+        expect(labelFinder, findsOneWidget);
+      }
+
+      // Filter via search field.
+      final searchField = find.descendant(
+        of: find.byType(CreateEventPage),
+        matching: find.byType(TextField),
+      );
+      await tester.scrollUntilVisible(
+        searchField,
+        -200,
+        scrollable: pageScrollable,
+      );
+      await tester.enterText(searchField, 'Retreat');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Peace Retreat'), findsOneWidget);
+      expect(find.text('Peace Club'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Tab 4 ProfilePage navigates to sub-pages with persistent shell and tests Helpdesk',
+    (WidgetTester tester) async {
+      final repo = _FakeHomeRepository(
+        onFetch: () async => <EventModel>[],
+      );
+
+      await tester.pumpWidget(
+        PeaceChannelApp(
+          homeTab: HomePage(repository: repo),
+          isCoordinator: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch to Profile tab.
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      // Navigate to EditProfilePage and pop back via Profile tab re-tap.
+      await tester.tap(find.text('Edit Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditProfilePage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditProfilePage), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      // Navigate to OurPartnersPage and pop back.
+      await tester.tap(find.text('Our Partners'));
+      await tester.pumpAndSettle();
+      expect(find.byType(OurPartnersPage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      // Navigate to AboutPage and pop back.
+      await tester.tap(find.text('About Peace Channel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutPage), findsOneWidget);
+      expect(find.text('Peace Channel Movement'), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      // Navigate to HelpdeskPage and test toggle + validation.
+      await tester.tap(find.text('Helpdesk / Support'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HelpdeskPage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      // Empty submit triggers validation errors.
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter your full name'), findsOneWidget);
+      expect(find.text('Please enter a valid phone number'), findsOneWidget);
+      expect(find.text('Please enter your message'), findsOneWidget);
+
+      // Toggle to Suggestion, fill valid values, and submit.
+      await tester.ensureVisible(find.text('Suggestion'));
+      await tester.tap(find.text('Suggestion'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Full Name'),
+        'Chandan',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Phone Number'),
+        '9692731485',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Message'),
+        'Add dark mode option.',
+      );
+
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Suggestion submitted. Our team will get back within 48 working hours.',
+        ),
         findsOneWidget,
       );
     },

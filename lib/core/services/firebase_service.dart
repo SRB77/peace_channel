@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:peace_channel/firebase_options.dart';
 
 /// Initializes Firebase and configures Firestore offline persistence.
 ///
@@ -18,7 +19,9 @@ abstract final class FirebaseService {
     if (_initialized) return true;
 
     try {
-      await Firebase.initializeApp();
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: true,
       );

@@ -1,7 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
+import 'package:peace_channel/features/about/views/about_page.dart';
+import 'package:peace_channel/features/events/views/create_event_page.dart';
+import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/partners/views/our_partners_page.dart';
+import 'package:peace_channel/features/profile/views/edit_profile_page.dart';
+import 'package:peace_channel/features/profile/views/profile_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
@@ -31,7 +37,11 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  final GlobalKey<NavigatorState> _profileNavigatorKey =
+      GlobalKey<NavigatorState>();
   int _currentIndex = 0;
+
+  int get _profileTabIndex => widget.isCoordinator ? 4 : 3;
 
   void _showComingSoon(String label) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -47,21 +57,64 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _handleTabTap(int index) {
+    if (index == _profileTabIndex && _currentIndex == _profileTabIndex) {
+      _profileNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    setState(() => _currentIndex = index);
+  }
+
+  void _pushProfileSubpage(BuildContext navContext, Widget page) {
+    Navigator.of(navContext).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Material(
+          color: AppColors.surface,
+          child: page,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileTab() {
+    return Navigator(
+      key: _profileNavigatorKey,
+      onGenerateRoute: (settings) {
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (navContext) => ProfilePage(
+            onEditProfileTap: () => _pushProfileSubpage(
+              navContext,
+              const EditProfilePage(showAppBar: false),
+            ),
+            onPartnersTap: () => _pushProfileSubpage(
+              navContext,
+              const OurPartnersPage(),
+            ),
+            onAboutTap: () => _pushProfileSubpage(
+              navContext,
+              const AboutPage(),
+            ),
+            onHelpdeskTap: () => _pushProfileSubpage(
+              navContext,
+              const HelpdeskPage(),
+            ),
+            onShareTap: () => _showComingSoon('Share the app'),
+            onLogoutTap: () => _showComingSoon('Logout'),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
       widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
       const UnSdgPage(),
-      if (widget.isCoordinator)
-        const _TabPlaceholder(
-          title: 'Create Event',
-          icon: Icons.add_circle_outline,
-        ),
+      if (widget.isCoordinator) const CreateEventPage(),
       const VolunteerPage(),
-      const _TabPlaceholder(
-        title: 'Profile Hub',
-        icon: Icons.person_outline,
-      ),
+      _buildProfileTab(),
     ];
 
     final safeIndex = _currentIndex.clamp(0, pages.length - 1);
@@ -79,31 +132,7 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: PeaceBottomNav(
         currentIndex: safeIndex,
         isCoordinator: widget.isCoordinator,
-        onTap: (index) => setState(() => _currentIndex = index),
-      ),
-    );
-  }
-}
-
-class _TabPlaceholder extends StatelessWidget {
-  const _TabPlaceholder({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: AppColors.primaryBlue),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ],
+        onTap: _handleTabTap,
       ),
     );
   }
