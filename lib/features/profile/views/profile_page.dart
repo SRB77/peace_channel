@@ -1,3 +1,4 @@
+import 'package:hugeicons/hugeicons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/shared/widgets/user_avatar.dart';
@@ -34,12 +35,12 @@ class ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final menuItems = <_ProfileMenuItemData>[
       _ProfileMenuItemData(
-        icon: Icons.person_outline_rounded,
+        hugeIcon: HugeIcons.strokeRoundedUser,
         label: 'Edit Profile',
         onTap: onEditProfileTap,
       ),
       _ProfileMenuItemData(
-        icon: Icons.handshake_outlined,
+        hugeIcon: HugeIcons.strokeRoundedAgreement02,
         label: 'Our Partners',
         onTap: onPartnersTap,
       ),
@@ -59,17 +60,17 @@ class ProfilePage extends StatelessWidget {
         onTap: onAboutTap,
       ),
       _ProfileMenuItemData(
-        icon: Icons.chat_outlined,
+        hugeIcon: HugeIcons.strokeRoundedMessage01,
         label: 'Helpdesk / Support',
         onTap: onHelpdeskTap,
       ),
       _ProfileMenuItemData(
-        icon: Icons.share_outlined,
+        hugeIcon: HugeIcons.strokeRoundedShare08,
         label: 'Share the app',
         onTap: onShareTap,
       ),
       _ProfileMenuItemData(
-        icon: Icons.logout_rounded,
+        hugeIcon: HugeIcons.strokeRoundedLogout01,
         label: 'Logout',
         onTap: onLogoutTap,
       ),
@@ -117,11 +118,12 @@ class _ProfileSummaryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEDF2F7), width: 0.8),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x18000000),
-            blurRadius: 12,
-            offset: Offset(0, 3),
+            color: Color(0x14000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
           ),
         ],
       ),
@@ -201,11 +203,12 @@ class _ProfileMenuCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFEDF2F7), width: 0.8),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x18000000),
-            blurRadius: 12,
-            offset: Offset(0, 3),
+            color: Color(0x14000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
           ),
         ],
       ),
@@ -253,10 +256,11 @@ class _ProfileMenuRow extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: item.customIcon ??
-                    Icon(
-                      item.icon,
+                    HugeIcon(
+                      icon: item.hugeIcon!,
                       color: AppColors.primaryBlue,
                       size: 22,
+                      strokeWidth: 1.7,
                     ),
               ),
               const SizedBox(width: 18),
@@ -271,10 +275,11 @@ class _ProfileMenuRow extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
+              HugeIcon(
+                icon: HugeIcons.strokeRoundedArrowRight01,
                 color: AppColors.primaryBlue,
-                size: 24,
+                size: 22,
+                strokeWidth: 1.8,
               ),
             ],
           ),
@@ -286,13 +291,13 @@ class _ProfileMenuRow extends StatelessWidget {
 
 class _ProfileMenuItemData {
   const _ProfileMenuItemData({
-    this.icon,
+    this.hugeIcon,
     this.customIcon,
     required this.label,
     this.onTap,
   });
 
-  final IconData? icon;
+  final List<List<dynamic>>? hugeIcon;
   final Widget? customIcon;
   final String label;
   final VoidCallback? onTap;
