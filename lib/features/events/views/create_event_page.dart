@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
+import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/shared/widgets/user_avatar.dart';
 
 /// Screen allowing field animators to search and choose a Peace Channel event
@@ -11,6 +13,8 @@ class CreateEventPage extends StatefulWidget {
     this.userName = 'Anto',
     this.avatarUrl,
     this.onCategorySelected,
+    this.eventRepository,
+    this.onEventCreated,
   });
 
   /// Display name shown in the top greeting.
@@ -21,8 +25,14 @@ class CreateEventPage extends StatefulWidget {
 
   /// Called when the user taps an event category card.
   ///
-  /// When omitted, tapping a card displays a feedback SnackBar.
+  /// When omitted, standard event categories open [CreateEventFormPage].
   final ValueChanged<EventCategory>? onCategorySelected;
+
+  /// Optional repository passed to [CreateEventFormPage].
+  final EventRepository? eventRepository;
+
+  /// Optional callback invoked when an event is submitted.
+  final VoidCallback? onEventCreated;
 
   @override
   State<CreateEventPage> createState() => _CreateEventPageState();
@@ -54,6 +64,19 @@ class _CreateEventPageState extends State<CreateEventPage> {
     final callback = widget.onCategorySelected;
     if (callback != null) {
       callback(category);
+      return;
+    }
+
+    if (category.usesStandardEventForm) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CreateEventFormPage(
+            category: category,
+            repository: widget.eventRepository,
+            onSubmitted: widget.onEventCreated,
+          ),
+        ),
+      );
       return;
     }
 

@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/features/about/views/about_page.dart';
 import 'package:peace_channel/features/auth/controllers/auth_controller.dart';
 import 'package:peace_channel/features/auth/models/user_profile.dart';
@@ -12,9 +15,13 @@ import 'package:peace_channel/features/auth/views/login_page.dart';
 import 'package:peace_channel/features/auth/views/onboarding_page.dart';
 import 'package:peace_channel/features/auth/views/register_page.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
+import 'package:peace_channel/features/events/models/event_submission.dart';
+import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
+import 'package:peace_channel/features/home/controllers/home_controller.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 import 'package:peace_channel/features/home/services/home_repository.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
@@ -29,17 +36,23 @@ import 'package:peace_channel/features/profile/views/profile_page.dart';
 import 'package:peace_channel/features/sdg/views/un_sdg_page.dart';
 import 'package:peace_channel/main.dart';
 import 'package:peace_channel/shared/widgets/app_shell.dart';
+import 'package:peace_channel/shared/widgets/branded_splash_view.dart';
 import 'package:peace_channel/shared/widgets/peace_app_bar.dart';
 import 'package:peace_channel/shared/widgets/peace_bottom_nav.dart';
 import 'package:peace_channel/shared/widgets/state_views.dart';
 
 class _FakeHomeRepository implements HomeRepository {
-  _FakeHomeRepository({required this.onFetch});
+  _FakeHomeRepository({required this.onFetch, this.onFetchCached});
 
   Future<List<EventModel>> Function() onFetch;
+  Future<List<EventModel>?> Function()? onFetchCached;
 
   @override
   Future<List<EventModel>> fetchEvents() => onFetch();
+
+  @override
+  Future<List<EventModel>?> fetchCachedEvents() =>
+      onFetchCached?.call() ?? Future<List<EventModel>?>.value(null);
 }
 
 class _FakeInternshipRepository implements InternshipRepository {
@@ -76,6 +89,9 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   String? get currentUid => _currentProfile?.uid;
+
+  @override
+  Future<UserProfile?> fetchCachedProfile(String uid) async => _currentProfile;
 
   @override
   Future<UserProfile> fetchProfile(String uid) async {
@@ -780,4 +796,294 @@ void main() {
     expect(repo.lastSubmission!.message, 'Testing live submission');
     expect(repo.lastSubmission!.email, 'anto@example.com');
   });
+
+  testWidgets(
+    'BrandedSplashView renders AppAssets.splash and triggers onAnimationComplete',
+    (WidgetTester tester) async {
+      var animationCompleted = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BrandedSplashView(
+            onAnimationComplete: () => animationCompleted = true,
+          ),
+        ),
+      );
+
+      final imageFinder = find.byType(Image);
+      expect(imageFinder, findsOneWidget);
+      final imageWidget = tester.widget<Image>(imageFinder);
+      expect(
+        imageWidget.image,
+        equals(const AssetImage(AppAssets.splash)),
+      );
+      expect(animationCompleted, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(animationCompleted, isTrue);
+    },
+  );
+
+  testWidgets(
+    'HomeController displays cached events immediately before server refresh completes',
+    (WidgetTester tester) async {
+      final serverCompleter = Completer<List<EventModel>>();
+      final repo = _FakeHomeRepository(
+        onFetchCached: () async => <EventModel>[
+          _sampleEvent(
+            id: 'cached-1',
+            eventName: 'Dimapur Cached Event',
+            eventType: 'Peace Club',
+          ),
+        ],
+        onFetch: () => serverCompleter.future,
+      );
+      final controller = HomeController(repository: repo);
+
+      await tester.pumpWidget(
+        PeaceChannelApp(
+          homeTab: HomePage(controller: controller),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(controller.status, HomeStatus.success);
+      expect(find.byType(LoadingView), findsNothing);
+      expect(find.text('Dimapur Cached Event (club)'), findsOneWidget);
+
+      serverCompleter.complete(<EventModel>[
+        _sampleEvent(
+          id: 'server-1',
+          eventName: 'Kohima Server Event',
+          eventType: 'Peace Club',
+        ),
+      ]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kohima Server Event (club)'), findsOneWidget);
+      expect(find.text('Dimapur Cached Event (club)'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AuthGate shows BrandedSplashView instead of LoadingView and transitions smoothly to Login/Shell',
+    (WidgetTester tester) async {
+      final authRepo = _FakeAuthRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            authRepository: authRepo,
+            versionService: _FakeVersionService(),
+            initializeFirebase: () async => true,
+            skipOnboarding: true,
+          ),
+        ),
+      );
+
+      // Frame 1: BrandedSplashView is shown immediately, never LoadingView.
+      expect(find.byType(BrandedSplashView), findsOneWidget);
+      expect(find.byType(LoadingView), findsNothing);
+      expect(find.text('Starting Peace Channel...'), findsNothing);
+
+      // Let precache + splash animation (900ms) and AnimatedSwitcher (300ms) settle.
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BrandedSplashView), findsNothing);
+      expect(find.byType(LoadingView), findsNothing);
+      expect(find.byType(LoginPage), findsOneWidget);
+
+      // Emit authenticated uid -> transitions smoothly into AppShell.
+      authRepo.emitUid('uid-1');
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoadingView), findsNothing);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+    },
+  );
+
+  test('EventSubmission.toFirestore uses exact Firestore event keys', () {
+    final start = DateTime(2026, 5, 10);
+    final end = DateTime(2026, 5, 11);
+    final submission = EventSubmission(
+      eventType: 'Workshop',
+      type: 'Peace Club',
+      eventName: 'Youth Peace Workshop',
+      description: 'Interactive peacebuilding session',
+      startingDate: start,
+      endingDate: end,
+      stateName: 'Nagaland',
+      district: 'Dimapur',
+      place: 'NEISSR Auditorium',
+      male: 24,
+      female: 31,
+      photo: 'https://example.com/photo.jpg',
+      createdBy: 'uid-42',
+    );
+
+    final map = submission.toFirestore(createdAt: 'server_ts');
+    expect(map['eventName'], 'Youth Peace Workshop');
+    expect(map['eventType'], 'Workshop');
+    expect(map['type'], 'Peace Club');
+    expect(map['description'], 'Interactive peacebuilding session');
+    expect((map['startingDate'] as Timestamp).toDate(), start);
+    expect((map['endingDate'] as Timestamp).toDate(), end);
+    expect(map['stateName'], 'Nagaland');
+    expect(map['district'], 'Dimapur');
+    expect(map['place'], 'NEISSR Auditorium');
+    expect(map['male'], 24);
+    expect(map['female'], 31);
+    expect(map['photo'], 'https://example.com/photo.jpg');
+    expect(map['created_by'], 'uid-42');
+    expect(map['created_at'], 'server_ts');
+  });
+
+  test('EventCategory.usesStandardEventForm matches the 8 standard categories', () {
+    final standardTitles = EventCategory.all
+        .where((c) => c.usesStandardEventForm)
+        .map((c) => c.title)
+        .toList();
+    expect(standardTitles, <String>[
+      'Peace Club',
+      'Inter Faith Meet',
+      'Peer Mediation',
+      'Peace Retreat',
+      'Peace Knit',
+      'Women Peace Builders',
+      'Teachers For Peace',
+      'Peace Villages',
+    ]);
+  });
+
+  testWidgets(
+    'CreateEventPage opens CreateEventFormPage and submits photo + form fields',
+    (WidgetTester tester) async {
+      final repo = _FakeEventRepository();
+      final png1x1 = Uint8List.fromList(<int>[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+        0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+        0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+        0x42, 0x60, 0x82,
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CreateEventFormPage(
+              category: EventCategory.all.first,
+              repository: repo,
+              onPickImage: (_) async =>
+                  PickedEventImage(bytes: png1x1, extension: 'png'),
+            ),
+          ),
+        ),
+      );
+
+      // Submitting empty form blocks and surfaces photo required error.
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Event photo is required.'), findsOneWidget);
+      expect(repo.lastSubmission, isNull);
+
+      // Pick photo via camera/gallery bottom sheet.
+      await tester.ensureVisible(find.byIcon(Icons.image_outlined));
+      await tester.tap(find.byIcon(Icons.image_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Take Photo'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
+      await tester.tap(find.text('Choose from Gallery'));
+      await tester.pumpAndSettle();
+
+      // Fill text fields.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Event Type'),
+        'Training',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Event Name'),
+        'Dimapur Peace Club Meet',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Event Description'),
+        'Annual club orientation for students.',
+      );
+
+      // Pick start date and end date via calendar picker.
+      final selectDateButtons = find.text('Select Date');
+      await tester.ensureVisible(selectDateButtons.first);
+      await tester.tap(selectDateButtons.first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Select Date').first);
+      await tester.tap(find.text('Select Date').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      // Select District (Nagaland is preselected).
+      final districtDropdown = find.byType(DropdownButtonFormField<String>).last;
+      await tester.ensureVisible(districtDropdown);
+      await tester.tap(districtDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dimapur').last);
+      await tester.pumpAndSettle();
+
+      // Fill Venue and participant counts.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Venue'),
+        'Peace Centre Dimapur',
+      );
+      final maleField = find.byType(TextFormField).at(4);
+      final femaleField = find.byType(TextFormField).at(5);
+      await tester.enterText(maleField, '18');
+      await tester.enterText(femaleField, '22');
+
+      // Submit form.
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastSubmission, isNotNull);
+      expect(repo.lastSubmission!.type, 'Peace Club');
+      expect(repo.lastSubmission!.eventType, 'Training');
+      expect(repo.lastSubmission!.eventName, 'Dimapur Peace Club Meet');
+      expect(repo.lastSubmission!.stateName, 'Nagaland');
+      expect(repo.lastSubmission!.district, 'Dimapur');
+      expect(repo.lastSubmission!.place, 'Peace Centre Dimapur');
+      expect(repo.lastSubmission!.male, 18);
+      expect(repo.lastSubmission!.female, 22);
+      expect(repo.lastImageBytes, isNotNull);
+      expect(repo.lastImageExtension, 'png');
+    },
+  );
+}
+
+class _FakeEventRepository implements EventRepository {
+  EventSubmission? lastSubmission;
+  Uint8List? lastImageBytes;
+  String? lastImageExtension;
+
+  @override
+  Future<String> createEvent(
+    EventSubmission submission, {
+    Uint8List? imageBytes,
+    String imageExtension = 'jpg',
+  }) async {
+    lastSubmission = submission;
+    lastImageBytes = imageBytes;
+    lastImageExtension = imageExtension;
+    return 'event-123';
+  }
 }

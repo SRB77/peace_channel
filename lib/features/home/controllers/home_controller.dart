@@ -79,21 +79,42 @@ class HomeController extends ChangeNotifier {
     }).toList(growable: false);
   }
 
-  /// Fetches events from [HomeRepository] and updates [status].
+  /// Fetches cached events first for instant rendering, then refreshes from
+  /// [HomeRepository] in the background and updates [status].
   Future<void> loadEvents() async {
-    _status = HomeStatus.loading;
-    _errorMessage = null;
-    notifyListeners();
+    if (_events.isEmpty && _status != HomeStatus.loading) {
+      _status = HomeStatus.loading;
+      _errorMessage = null;
+      notifyListeners();
+    }
+
+    var hasCachedEvents = false;
+    try {
+      final cached = await _repository.fetchCachedEvents();
+      if (cached != null && cached.isNotEmpty) {
+        hasCachedEvents = true;
+        _events = cached;
+        _status = HomeStatus.success;
+        _errorMessage = null;
+        notifyListeners();
+      }
+    } catch (_) {
+      // Cache miss or unavailable; fall through to server fetch.
+    }
 
     try {
       final loaded = await _repository.fetchEvents();
       _events = loaded;
       _status = loaded.isEmpty ? HomeStatus.empty : HomeStatus.success;
+      _errorMessage = null;
+      notifyListeners();
     } catch (error) {
-      _errorMessage = _friendlyErrorMessage(error);
-      _status = HomeStatus.error;
+      if (!hasCachedEvents && _events.isEmpty) {
+        _errorMessage = _friendlyErrorMessage(error);
+        _status = HomeStatus.error;
+        notifyListeners();
+      }
     }
-    notifyListeners();
   }
 
   /// Pull-to-refresh entry point.

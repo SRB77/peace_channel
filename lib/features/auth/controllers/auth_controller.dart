@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:peace_channel/core/services/firebase_service.dart';
 import 'package:peace_channel/features/auth/models/user_profile.dart';
 import 'package:peace_channel/features/auth/services/auth_repository.dart';
 
@@ -14,9 +15,11 @@ enum AuthStatus {
 
 /// Coordinates authentication state, profile loading, and error mapping.
 class AuthController extends ChangeNotifier {
-  AuthController({AuthRepository? repository})
+  AuthController({AuthRepository? repository, bool autoStart = true})
       : _repository = repository ?? FirebaseAuthRepository() {
-    _init();
+    if (autoStart) {
+      startListening();
+    }
   }
 
   final AuthRepository _repository;
@@ -24,7 +27,9 @@ class AuthController extends ChangeNotifier {
   StreamSubscription<String?>? _authSub;
   AuthStatus _status = AuthStatus.initializing;
   UserProfile? _profile;
+  String? _latestAuthUid;
   bool _isBusy = false;
+  bool _disposed = false;
   String? _errorMessage;
 
   AuthStatus get status => _status;
@@ -32,10 +37,18 @@ class AuthController extends ChangeNotifier {
   bool get isBusy => _isBusy;
   String? get errorMessage => _errorMessage;
 
-  void _init() {
+  /// Starts (or restarts) listening to authentication state changes.
+  ///
+  /// Call after `FirebaseService.initialize()` completes when the controller
+  /// was constructed with `autoStart: false` or before Firebase initialized.
+  void startListening() {
+    if (_disposed) return;
+    _authSub?.cancel();
     _authSub = _repository.authUidChanges().listen(
       (uid) => unawaited(_handleAuthUidChanged(uid)),
       onError: (_) {
+        if (_disposed) return;
+        _latestAuthUid = null;
         _profile = null;
         _status = AuthStatus.unauthenticated;
         notifyListeners();
@@ -44,6 +57,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> _handleAuthUidChanged(String? uid) async {
+    _latestAuthUid = uid;
     if (uid == null || uid.isEmpty) {
       _profile = null;
       _status = AuthStatus.unauthenticated;
@@ -58,29 +72,74 @@ class AuthController extends ChangeNotifier {
       return;
     }
 
+    // Emit authenticated immediately from local Firestore cache when available,
+    // then refresh from the server in the background.
+    UserProfile? cached;
     try {
-      final fetched = await _repository.fetchProfile(uid);
-      _profile = fetched;
-      _status = AuthStatus.authenticated;
-    } catch (error) {
-      debugPrint('AuthController._handleAuthUidChanged($uid) error: $error');
-      final currentUser = FirebaseAuth.instance.currentUser;
-      _profile ??= UserProfile(
-        uid: uid,
-        docId: uid,
-        fullName: currentUser?.displayName?.trim().isNotEmpty == true
-            ? currentUser!.displayName!.trim()
-            : 'Peace Channel Member',
-        email: currentUser?.email ?? '',
-        phone: '',
-        gender: 'Male',
-        isActive: true,
-        role: 'member',
-        isCoordinatorFlag: false,
-      );
-      _status = AuthStatus.authenticated;
+      cached = await _repository.fetchCachedProfile(uid);
+    } catch (_) {
+      cached = null;
     }
+    if (_disposed || _latestAuthUid != uid) return;
+
+    if (cached != null) {
+      _profile = cached;
+      _status = AuthStatus.authenticated;
+      notifyListeners();
+      unawaited(_refreshProfileFromServer(uid));
+      return;
+    }
+
+    // Even on a cold cache miss (e.g. fresh install), emit authenticated
+    // immediately from FirebaseAuth.currentUser so startup is never blocked on
+    // a Firestore network round-trip, then hydrate from the server in the
+    // background.
+    final currentUser = FirebaseService.isInitialized
+        ? FirebaseAuth.instance.currentUser
+        : null;
+    _profile = UserProfile(
+      uid: uid,
+      docId: uid,
+      fullName: currentUser?.displayName?.trim().isNotEmpty == true
+          ? currentUser!.displayName!.trim()
+          : 'Peace Channel Member',
+      email: currentUser?.email ?? '',
+      phone: '',
+      gender: 'Male',
+      isActive: true,
+      role: 'member',
+      isCoordinatorFlag: true,
+    );
+    _status = AuthStatus.authenticated;
     notifyListeners();
+    unawaited(_refreshProfileFromServer(uid));
+  }
+
+  Future<void> _refreshProfileFromServer(String uid) async {
+    try {
+      final fresh = await _repository.fetchProfile(uid);
+      if (_disposed || _latestAuthUid != uid) return;
+      if (_profile == null || !_profilesEqual(_profile!, fresh)) {
+        _profile = fresh;
+        _status = AuthStatus.authenticated;
+        notifyListeners();
+      }
+    } catch (error) {
+      debugPrint('AuthController._refreshProfileFromServer($uid) error: $error');
+    }
+  }
+
+  bool _profilesEqual(UserProfile a, UserProfile b) {
+    return a.uid == b.uid &&
+        a.docId == b.docId &&
+        a.fullName == b.fullName &&
+        a.email == b.email &&
+        a.phone == b.phone &&
+        a.gender == b.gender &&
+        a.isActive == b.isActive &&
+        a.role == b.role &&
+        a.isCoordinatorFlag == b.isCoordinatorFlag &&
+        a.avatarUrl == b.avatarUrl;
   }
 
   Future<bool> signIn({
@@ -233,6 +292,7 @@ class AuthController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _authSub?.cancel();
     super.dispose();
   }

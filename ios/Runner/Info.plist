@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Peace Channel needs camera access to capture photos for event reports.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Peace Channel needs photo library access to attach images to event reports.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

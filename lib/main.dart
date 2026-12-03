@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:peace_channel/core/services/firebase_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/auth/views/auth_gate.dart';
 import 'package:peace_channel/shared/widgets/app_shell.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await FirebaseService.initialize();
   runApp(const PeaceChannelApp());
 }
 

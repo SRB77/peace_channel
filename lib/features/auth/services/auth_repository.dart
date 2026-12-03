@@ -27,6 +27,8 @@ abstract interface class AuthRepository {
 
   Future<UserProfile> fetchProfile(String uid);
 
+  Future<UserProfile?> fetchCachedProfile(String uid);
+
   Future<UserProfile> updateProfile({
     required String uid,
     required String fullName,
@@ -139,6 +141,35 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<UserProfile?> fetchCachedProfile(String uid) async {
+    if (!FirebaseService.isInitialized) return null;
+
+    final currentUser = _auth.currentUser;
+    final resolvedEmail = currentUser?.email ?? '';
+    final resolvedName = currentUser?.displayName ?? '';
+
+    try {
+      final resolvedDoc = await _findUserDoc(
+        uid,
+        email: resolvedEmail,
+        cacheOnly: true,
+      );
+      final data = resolvedDoc?.data();
+      if (resolvedDoc == null || data == null) return null;
+
+      return UserProfile.fromFirestore(
+        uid,
+        data,
+        docId: resolvedDoc.id,
+        fallbackEmail: resolvedEmail,
+        fallbackName: resolvedName,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<UserProfile> fetchProfile(
     String uid, {
     String fallbackEmail = '',
@@ -198,32 +229,49 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<DocumentSnapshot<Map<String, dynamic>>?> _findUserDoc(
     String uid, {
     String email = '',
+    bool cacheOnly = false,
   }) async {
     Future<DocumentSnapshot<Map<String, dynamic>>?> queryWithSource(
       Source source,
     ) async {
-      final byId = await _db
-          .collection('users')
-          .doc(uid)
-          .get(GetOptions(source: source));
-      if (byId.exists && byId.data() != null) return byId;
-
-      final byUidField = await _db
-          .collection('users')
-          .where('userID', isEqualTo: uid)
-          .limit(1)
-          .get(GetOptions(source: source));
-      if (byUidField.docs.isNotEmpty) return byUidField.docs.first;
-
-      if (email.isNotEmpty) {
-        final byEmail = await _db
+      try {
+        final byId = await _db
             .collection('users')
-            .where('email', isEqualTo: email)
-            .limit(1)
+            .doc(uid)
             .get(GetOptions(source: source));
-        if (byEmail.docs.isNotEmpty) return byEmail.docs.first;
+        if (byId.exists && byId.data() != null) return byId;
+      } on FirebaseException {
+        // `Source.cache` throws when the doc is absent locally; fall through
+        // to the field queries below.
+        if (source != Source.cache) rethrow;
+      }
+
+      // Run fallback field queries in parallel to halve lookup latency when
+      // legacy user documents are keyed by an auto-generated ID.
+      final futures = <Future<QuerySnapshot<Map<String, dynamic>>>>[
+        _db
+            .collection('users')
+            .where('userID', isEqualTo: uid)
+            .limit(1)
+            .get(GetOptions(source: source)),
+        if (email.isNotEmpty)
+          _db
+              .collection('users')
+              .where('email', isEqualTo: email)
+              .limit(1)
+              .get(GetOptions(source: source)),
+      ];
+
+      final results = await Future.wait(futures);
+      if (results[0].docs.isNotEmpty) return results[0].docs.first;
+      if (results.length > 1 && results[1].docs.isNotEmpty) {
+        return results[1].docs.first;
       }
       return null;
+    }
+
+    if (cacheOnly) {
+      return queryWithSource(Source.cache);
     }
 
     try {

@@ -59,6 +59,8 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _createEventNavigatorKey =
+      GlobalKey<NavigatorState>();
   late final ValueNotifier<UserProfile?> _profileNotifier;
   int _currentIndex = 0;
 
@@ -99,6 +101,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _handleTabTap(int index) {
+    if (widget.isCoordinator && index == 2 && _currentIndex == 2) {
+      _createEventNavigatorKey.currentState
+          ?.popUntil((route) => route.isFirst);
+      return;
+    }
     if (index == _profileTabIndex && _currentIndex == _profileTabIndex) {
       _profileNavigatorKey.currentState?.popUntil((route) => route.isFirst);
       return;
@@ -187,10 +194,17 @@ class _AppShellState extends State<AppShell> {
       widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
       const UnSdgPage(),
       if (widget.isCoordinator)
-        CreateEventPage(
-          userName: profile?.firstName ?? 'Anto',
-          avatarUrl:
-              (profile != null && profile.avatarUrl.isNotEmpty) ? profile.avatarUrl : null,
+        Navigator(
+          key: _createEventNavigatorKey,
+          onGenerateRoute: (settings) => MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => CreateEventPage(
+              userName: profile?.firstName ?? 'Anto',
+              avatarUrl: (profile != null && profile.avatarUrl.isNotEmpty)
+                  ? profile.avatarUrl
+                  : null,
+            ),
+          ),
         ),
       const VolunteerPage(),
       _buildProfileTab(),

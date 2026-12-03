@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 
-/// Centered loading indicator using the bundled Peace Channel loader GIF.
+/// Centered loading indicator using the Peace Channel primary brand color.
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key, this.message});
 
@@ -16,13 +16,8 @@ class LoadingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              AppAssets.loader,
-              width: 72,
-              height: 72,
-              errorBuilder: (_, _, _) => const CircularProgressIndicator(
-                color: AppColors.primaryBlue,
-              ),
+            const CircularProgressIndicator(
+              color: AppColors.primaryBlue,
             ),
             if (message != null && message!.isNotEmpty) ...[
               const SizedBox(height: 12),

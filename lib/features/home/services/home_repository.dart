@@ -3,6 +3,8 @@ import 'package:peace_channel/features/home/models/event_model.dart';
 
 /// Contract for loading Peace Channel events for the Home feed.
 abstract interface class HomeRepository {
+  Future<List<EventModel>?> fetchCachedEvents();
+
   Future<List<EventModel>> fetchEvents();
 }
 
@@ -14,6 +16,19 @@ class FirestoreHomeRepository implements HomeRepository {
   final FirebaseFirestore? firestore;
 
   FirebaseFirestore get _db => firestore ?? FirebaseFirestore.instance;
+
+  @override
+  Future<List<EventModel>?> fetchCachedEvents() async {
+    try {
+      final snapshot = await _db.collection('events').get(
+        const GetOptions(source: Source.cache),
+      );
+      if (snapshot.docs.isEmpty) return null;
+      return _mapAndSort(snapshot);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<List<EventModel>> fetchEvents() async {
@@ -32,6 +47,12 @@ class FirestoreHomeRepository implements HomeRepository {
       );
     }
 
+    return _mapAndSort(snapshot);
+  }
+
+  List<EventModel> _mapAndSort(
+    QuerySnapshot<Map<String, dynamic>> snapshot,
+  ) {
     final events = snapshot.docs
         .map((doc) => EventModel.fromFirestore(doc.id, doc.data()))
         .toList();

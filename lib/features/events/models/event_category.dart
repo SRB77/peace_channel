@@ -17,6 +17,22 @@ class EventCategory {
   /// Local asset path from [AppAssets].
   final String assetPath;
 
+  /// Category IDs that use the standard event creation form backed by the
+  /// Firestore `events` collection.
+  static const Set<String> standardFormIds = <String>{
+    'peace_club',
+    'inter_faith_meet',
+    'peer_mediation',
+    'peace_retreat',
+    'peace_knit',
+    'women_peace_builders',
+    'teachers_for_peace',
+    'peace_villages',
+  };
+
+  /// Whether selecting this category opens the standard event creation form.
+  bool get usesStandardEventForm => standardFormIds.contains(id);
+
   /// All 11 Peace Channel event categories in grid display order.
   static const List<EventCategory> all = [
     EventCategory(
