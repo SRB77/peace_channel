@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/services/peace_education_repository.dart';
 import 'package:peace_channel/features/events/services/research_repository.dart';
 import 'package:peace_channel/features/events/services/success_story_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
+import 'package:peace_channel/features/events/views/peace_education_page.dart';
 import 'package:peace_channel/features/events/views/research_publication_form_page.dart';
 import 'package:peace_channel/features/events/views/success_story_form_page.dart';
 import 'package:peace_channel/shared/widgets/user_avatar.dart';
@@ -18,6 +20,7 @@ class CreateEventPage extends StatefulWidget {
     this.avatarUrl,
     this.onCategorySelected,
     this.eventRepository,
+    this.peaceEducationRepository,
     this.researchRepository,
     this.successStoryRepository,
     this.onEventCreated,
@@ -36,6 +39,9 @@ class CreateEventPage extends StatefulWidget {
 
   /// Optional repository passed to [CreateEventFormPage].
   final EventRepository? eventRepository;
+
+  /// Optional repository passed to [PeaceEducationPage].
+  final PeaceEducationRepository? peaceEducationRepository;
 
   /// Optional repository passed to [ResearchPublicationFormPage].
   final ResearchRepository? researchRepository;
@@ -86,6 +92,17 @@ class _CreateEventPageState extends State<CreateEventPage> {
             category: category,
             repository: widget.eventRepository,
             onSubmitted: widget.onEventCreated,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (category.id == 'peace_education') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PeaceEducationPage(
+            repository: widget.peaceEducationRepository,
           ),
         ),
       );

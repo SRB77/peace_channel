@@ -17,15 +17,18 @@ import 'package:peace_channel/features/auth/views/onboarding_page.dart';
 import 'package:peace_channel/features/auth/views/register_page.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/models/event_submission.dart';
+import 'package:peace_channel/features/events/models/peace_education_model.dart';
 import 'package:peace_channel/features/events/models/research_submission.dart';
 import 'package:peace_channel/features/events/models/success_story_submission.dart';
 import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/services/peace_education_repository.dart';
 import 'package:peace_channel/features/events/services/research_repository.dart';
 import 'package:peace_channel/features/events/services/success_story_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
 import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
+import 'package:peace_channel/features/events/views/peace_education_page.dart';
 import 'package:peace_channel/features/events/views/research_publication_form_page.dart';
 import 'package:peace_channel/features/events/views/success_story_form_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
@@ -1450,6 +1453,7 @@ void main() {
   );
 
   _registerSuccessStoryTests();
+  _registerPeaceEducationTests();
 }
 
 class _FakeResearchRepository implements ResearchRepository {
@@ -1556,6 +1560,98 @@ void _registerSuccessStoryTests() {
       expect(repo.lastSubmission!.intervention, 'Peer mediation sessions.');
       expect(repo.lastSubmission!.transformation, 'Both groups collaborated.');
       expect(repo.lastSubmission!.conclusion, 'Ongoing weekly club.');
+    },
+  );
+}
+
+class _FakePeaceEducationRepository implements PeaceEducationRepository {
+  _FakePeaceEducationRepository({
+    this.items = const <PeaceEducationModel>[],
+  });
+
+  final List<PeaceEducationModel> items;
+
+  @override
+  Future<List<PeaceEducationModel>?> fetchCachedItems() async => null;
+
+  @override
+  Future<List<PeaceEducationModel>> fetchItems() async => items;
+}
+
+void _registerPeaceEducationTests() {
+  test('PeaceEducationModel.fromFirestore handles arrays and null fields', () {
+    final model = PeaceEducationModel.fromFirestore('pe-1', <String, dynamic>{
+      'title': 'Peace Anthem',
+      'description': 'Sample description',
+      'images': <String>['https://example.com/1.jpg', ''],
+      'links': <String>[
+        'https://www.youtube.com/watch?v=1',
+        'https://www.youtube.com/watch?v=2',
+      ],
+      'date': '7th March, 2025',
+    });
+
+    expect(model.title, 'Peace Anthem');
+    expect(model.description, 'Sample description');
+    expect(model.images, <String>['https://example.com/1.jpg']);
+    expect(model.links.length, 2);
+    expect(model.dateLabel, '7th March, 2025');
+
+    final empty = PeaceEducationModel.fromFirestore('pe-2', <String, dynamic>{});
+    expect(empty.displayTitle, 'Peace Education');
+    expect(empty.images, isEmpty);
+    expect(empty.links, isEmpty);
+  });
+
+  testWidgets(
+    'CreateEventPage opens PeaceEducationPage, expands card, and shows YouTube buttons',
+    (WidgetTester tester) async {
+      final repo = _FakePeaceEducationRepository(
+        items: const <PeaceEducationModel>[
+          PeaceEducationModel(
+            id: 'pe-1',
+            title: 'Peace Anthem',
+            description: 'Sample YouTube videos for testing.',
+            images: <String>[],
+            links: <String>[
+              'https://www.youtube.com/watch?v=1',
+              'https://www.youtube.com/watch?v=2',
+              'https://www.youtube.com/watch?v=3',
+            ],
+            dateLabel: '7th March, 2025',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CreateEventPage(peaceEducationRepository: repo),
+          ),
+        ),
+      );
+
+      final peaceEdTile = find.text('Peace Education');
+      await tester.scrollUntilVisible(
+        peaceEdTile,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(peaceEdTile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PeaceEducationPage), findsOneWidget);
+      expect(find.text('Peace Anthem'), findsOneWidget);
+      expect(find.text('7th March, 2025'), findsOneWidget);
+      expect(find.text('Sample YouTube videos for testing.'), findsNothing);
+
+      // Expand card to reveal description and 3 YouTube buttons.
+      await tester.tap(find.byIcon(Icons.keyboard_double_arrow_down));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sample YouTube videos for testing.'), findsOneWidget);
+      expect(find.text('YouTube'), findsNWidgets(3));
     },
   );
 }
