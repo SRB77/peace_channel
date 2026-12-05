@@ -2,7 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/services/research_repository.dart';
+import 'package:peace_channel/features/events/services/success_story_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
+import 'package:peace_channel/features/events/views/research_publication_form_page.dart';
+import 'package:peace_channel/features/events/views/success_story_form_page.dart';
 import 'package:peace_channel/shared/widgets/user_avatar.dart';
 
 /// Screen allowing field animators to search and choose a Peace Channel event
@@ -14,6 +18,8 @@ class CreateEventPage extends StatefulWidget {
     this.avatarUrl,
     this.onCategorySelected,
     this.eventRepository,
+    this.researchRepository,
+    this.successStoryRepository,
     this.onEventCreated,
   });
 
@@ -30,6 +36,12 @@ class CreateEventPage extends StatefulWidget {
 
   /// Optional repository passed to [CreateEventFormPage].
   final EventRepository? eventRepository;
+
+  /// Optional repository passed to [ResearchPublicationFormPage].
+  final ResearchRepository? researchRepository;
+
+  /// Optional repository passed to [SuccessStoryFormPage].
+  final SuccessStoryRepository? successStoryRepository;
 
   /// Optional callback invoked when an event is submitted.
   final VoidCallback? onEventCreated;
@@ -73,6 +85,30 @@ class _CreateEventPageState extends State<CreateEventPage> {
           builder: (_) => CreateEventFormPage(
             category: category,
             repository: widget.eventRepository,
+            onSubmitted: widget.onEventCreated,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (category.id == 'research_publications') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ResearchPublicationFormPage(
+            repository: widget.researchRepository,
+            onSubmitted: widget.onEventCreated,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (category.id == 'success_story') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SuccessStoryFormPage(
+            repository: widget.successStoryRepository,
             onSubmitted: widget.onEventCreated,
           ),
         ),

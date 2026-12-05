@@ -67,7 +67,7 @@ class _CircularsPageState extends State<CircularsPage> {
   Widget build(BuildContext context) {
     final items = _filteredItems;
 
-    return ColoredBox(
+    return Material(
       color: AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

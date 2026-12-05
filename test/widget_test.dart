@@ -17,11 +17,17 @@ import 'package:peace_channel/features/auth/views/onboarding_page.dart';
 import 'package:peace_channel/features/auth/views/register_page.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/models/event_submission.dart';
+import 'package:peace_channel/features/events/models/research_submission.dart';
+import 'package:peace_channel/features/events/models/success_story_submission.dart';
 import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/services/research_repository.dart';
+import 'package:peace_channel/features/events/services/success_story_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
 import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
+import 'package:peace_channel/features/events/views/research_publication_form_page.dart';
+import 'package:peace_channel/features/events/views/success_story_form_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/controllers/home_controller.dart';
@@ -1347,6 +1353,209 @@ void main() {
 
       expect(find.byType(CircularsPage), findsNothing);
       expect(find.text('Mock Home Feed'), findsOneWidget);
+    },
+  );
+
+  test('ResearchSubmission.toFirestore uses exact researches schema keys', () {
+    const submission = ResearchSubmission(
+      serialNumber: 'PC-2026-01',
+      researchTitle: 'Youth Dialogue in Nagaland',
+      bookName: 'Journal of Peace Studies',
+      authorName: 'Dr. C. P. Anto',
+      publishedBy: 'NEISSR Press',
+      yearOfPublication: '2026',
+      createdBy: 'uid-99',
+    );
+
+    final map = submission.toFirestore(createdAt: 'ts');
+    expect(map['serialNumber'], 'PC-2026-01');
+    expect(map['researchTitle'], 'Youth Dialogue in Nagaland');
+    expect(map['bookName'], 'Journal of Peace Studies');
+    expect(map['authorName'], 'Dr. C. P. Anto');
+    expect(map['publishedBy'], 'NEISSR Press');
+    expect(map['yearOfPublication'], '2026');
+    expect(map['created_by'], 'uid-99');
+    expect(map['created_at'], 'ts');
+  });
+
+  testWidgets(
+    'CreateEventPage opens ResearchPublicationFormPage and submits valid fields',
+    (WidgetTester tester) async {
+      final repo = _FakeResearchRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CreateEventPage(researchRepository: repo),
+          ),
+        ),
+      );
+
+      final researchTile = find.text('Research & Publications');
+      await tester.scrollUntilVisible(
+        researchTile,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(researchTile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ResearchPublicationFormPage), findsOneWidget);
+
+      // Submit empty form shows validation errors.
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Serial Number is required'), findsOneWidget);
+      expect(repo.lastSubmission, isNull);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Serial Number'),
+        'SR-101',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Research Title'),
+        'Community Mediation Impact',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Book Name'),
+        'Peace Channel Annual',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, "Enter Author's Name"),
+        'Dr. Anto',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, "Enter Publisher's Name"),
+        'Peace Channel',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Year'),
+        '2025',
+      );
+
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastSubmission, isNotNull);
+      expect(repo.lastSubmission!.serialNumber, 'SR-101');
+      expect(repo.lastSubmission!.researchTitle, 'Community Mediation Impact');
+      expect(repo.lastSubmission!.bookName, 'Peace Channel Annual');
+      expect(repo.lastSubmission!.authorName, 'Dr. Anto');
+      expect(repo.lastSubmission!.publishedBy, 'Peace Channel');
+      expect(repo.lastSubmission!.yearOfPublication, '2025');
+    },
+  );
+
+  _registerSuccessStoryTests();
+}
+
+class _FakeResearchRepository implements ResearchRepository {
+  ResearchSubmission? lastSubmission;
+
+  @override
+  Future<String> createResearch(ResearchSubmission submission) async {
+    lastSubmission = submission;
+    return 'res-1';
+  }
+}
+
+class _FakeSuccessStoryRepository implements SuccessStoryRepository {
+  SuccessStorySubmission? lastSubmission;
+
+  @override
+  Future<String> createSuccessStory(SuccessStorySubmission submission) async {
+    lastSubmission = submission;
+    return 'story-1';
+  }
+}
+
+void _registerSuccessStoryTests() {
+  test('SuccessStorySubmission.toFirestore uses exact success_stories keys', () {
+    const submission = SuccessStorySubmission(
+      title: 'Peace Club Transformation',
+      introduction: 'Intro text',
+      background: 'Background context',
+      intervention: 'Mediation workshop',
+      transformation: 'Students resolved conflict',
+      conclusion: 'Sustained peace club',
+      createdBy: 'uid-77',
+    );
+
+    final map = submission.toFirestore(createdAt: 'ts');
+    expect(map['title'], 'Peace Club Transformation');
+    expect(map['introduction'], 'Intro text');
+    expect(map['background'], 'Background context');
+    expect(map['intervention'], 'Mediation workshop');
+    expect(map['transformation'], 'Students resolved conflict');
+    expect(map['conclusion'], 'Sustained peace club');
+    expect(map['created_by'], 'uid-77');
+    expect(map['created_at'], 'ts');
+  });
+
+  testWidgets(
+    'CreateEventPage opens SuccessStoryFormPage and submits valid fields',
+    (WidgetTester tester) async {
+      final repo = _FakeSuccessStoryRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CreateEventPage(successStoryRepository: repo),
+          ),
+        ),
+      );
+
+      final storyTile = find.text('Success Story');
+      await tester.scrollUntilVisible(
+        storyTile,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(storyTile);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SuccessStoryFormPage), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Title'),
+        'School Peace Dialogue',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Introduction'),
+        'Started in Dimapur.',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Background'),
+        'Two groups had tension.',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Intervention'),
+        'Peer mediation sessions.',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Transformation'),
+        'Both groups collaborated.',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Enter Conclusion'),
+        'Ongoing weekly club.',
+      );
+
+      await tester.ensureVisible(find.text('Submit'));
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastSubmission, isNotNull);
+      expect(repo.lastSubmission!.title, 'School Peace Dialogue');
+      expect(repo.lastSubmission!.introduction, 'Started in Dimapur.');
+      expect(repo.lastSubmission!.background, 'Two groups had tension.');
+      expect(repo.lastSubmission!.intervention, 'Peer mediation sessions.');
+      expect(repo.lastSubmission!.transformation, 'Both groups collaborated.');
+      expect(repo.lastSubmission!.conclusion, 'Ongoing weekly club.');
     },
   );
 }
