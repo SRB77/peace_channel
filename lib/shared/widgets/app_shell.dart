@@ -14,6 +14,7 @@ import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dar
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/notifications/views/circulars_page.dart';
 import 'package:peace_channel/features/partners/services/partners_repository.dart';
 import 'package:peace_channel/features/partners/views/our_partners_page.dart';
 import 'package:peace_channel/features/profile/views/edit_profile_page.dart';
@@ -37,6 +38,7 @@ class AppShell extends StatefulWidget {
     this.partnersRepository,
     this.helpdeskRepository,
     this.initialEventRecovery,
+    this.notificationCount = 0,
   });
 
   /// Optional override for Tab 0 (`Home`). Defaults to [HomePage].
@@ -57,12 +59,15 @@ class AppShell extends StatefulWidget {
   final PartnersRepository? partnersRepository;
   final HelpdeskRepository? helpdeskRepository;
   final EventDraftRecovery? initialEventRecovery;
+  final int notificationCount;
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
+  final GlobalKey<NavigatorState> _homeNavigatorKey =
+      GlobalKey<NavigatorState>();
   final GlobalKey<NavigatorState> _profileNavigatorKey =
       GlobalKey<NavigatorState>();
   final GlobalKey<NavigatorState> _createEventNavigatorKey =
@@ -151,7 +156,28 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  void _openNotifications() {
+    if (_currentIndex != 0) {
+      setState(() => _currentIndex = 0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = _homeNavigatorKey.currentState;
+      if (nav == null) return;
+      if (!nav.canPop()) {
+        nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const CircularsPage(),
+          ),
+        );
+      }
+    });
+  }
+
   void _handleTabTap(int index) {
+    if (index == 0 && _currentIndex == 0) {
+      _homeNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
     if (widget.isCoordinator && index == 2 && _currentIndex == 2) {
       _createEventNavigatorKey.currentState
           ?.popUntil((route) => route.isFirst);
@@ -242,7 +268,14 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final profile = widget.userProfile;
     final pages = <Widget>[
-      widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
+      Navigator(
+        key: _homeNavigatorKey,
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) =>
+              widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
+        ),
+      ),
       const UnSdgPage(),
       if (widget.isCoordinator)
         Navigator(
@@ -267,6 +300,11 @@ class _AppShellState extends State<AppShell> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_currentIndex == 0 &&
+            (_homeNavigatorKey.currentState?.canPop() ?? false)) {
+          _homeNavigatorKey.currentState!.pop();
+          return;
+        }
         if (widget.isCoordinator &&
             _currentIndex == 2 &&
             (_createEventNavigatorKey.currentState?.canPop() ?? false)) {
@@ -300,8 +338,8 @@ class _AppShellState extends State<AppShell> {
       },
       child: Scaffold(
         appBar: PeaceAppBar(
-          onNotificationTap:
-              widget.onNotificationTap ?? () => _showComingSoon('Notifications'),
+          notificationCount: widget.notificationCount,
+          onNotificationTap: widget.onNotificationTap ?? _openNotifications,
           onDonateTap: widget.onDonateTap ??
               () => ExternalLinkService.openWebsite(context),
         ),

@@ -8,10 +8,16 @@ class PeaceAppBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     this.onNotificationTap,
     this.onDonateTap,
+    this.notificationCount = 0,
   });
 
   final VoidCallback? onNotificationTap;
   final VoidCallback? onDonateTap;
+
+  /// Number of unread notifications/circulars.
+  ///
+  /// When `0`, no badge is shown so the bell button stays clean.
+  final int notificationCount;
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
@@ -40,22 +46,62 @@ class PeaceAppBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       actions: [
         Center(
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              child: InkWell(
-                onTap: onNotificationTap,
-                borderRadius: BorderRadius.circular(10),
-                child: const Icon(
-                  Icons.notifications_outlined,
-                  color: AppColors.primaryBlue,
-                  size: 22,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    onTap: onNotificationTap,
+                    borderRadius: BorderRadius.circular(10),
+                    child: const Icon(
+                      Icons.notifications_outlined,
+                      color: AppColors.primaryBlue,
+                      size: 22,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (notificationCount > 0)
+                Positioned(
+                  top: -4,
+                  right: -4,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.error,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: AppColors.primaryBlue,
+                          width: 1.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        notificationCount > 99 ? '99+' : '$notificationCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         const SizedBox(width: 10),

@@ -31,6 +31,7 @@ import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/models/internship_application.dart';
 import 'package:peace_channel/features/internships/services/internship_repository.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
+import 'package:peace_channel/features/notifications/views/circulars_page.dart';
 import 'package:peace_channel/features/partners/models/partner_model.dart';
 import 'package:peace_channel/features/partners/services/partners_repository.dart';
 import 'package:peace_channel/features/partners/views/our_partners_page.dart';
@@ -1284,6 +1285,68 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Close'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PeaceAppBar shows notification count badge only when count > 0',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            appBar: PeaceAppBar(notificationCount: 0),
+          ),
+        ),
+      );
+      expect(find.text('0'), findsNothing);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            appBar: PeaceAppBar(notificationCount: 5),
+          ),
+        ),
+      );
+      expect(find.text('5'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            appBar: PeaceAppBar(notificationCount: 120),
+          ),
+        ),
+      );
+      expect(find.text('99+'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Tapping AppBar notification bell opens CircularsPage and Back returns to Home',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AppShell(
+            homeTab: Center(child: Text('Mock Home Feed')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mock Home Feed'), findsOneWidget);
+      expect(find.byType(CircularsPage), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.notifications_outlined));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularsPage), findsOneWidget);
+      expect(find.text('Circulars'), findsOneWidget);
+      expect(find.text('Search'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularsPage), findsNothing);
+      expect(find.text('Mock Home Feed'), findsOneWidget);
     },
   );
 }
