@@ -10,6 +10,7 @@ import 'package:peace_channel/features/auth/services/version_service.dart';
 import 'package:peace_channel/features/auth/views/login_page.dart';
 import 'package:peace_channel/features/auth/views/onboarding_page.dart';
 import 'package:peace_channel/features/auth/views/register_page.dart';
+import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/shared/widgets/app_shell.dart';
 import 'package:peace_channel/shared/widgets/branded_splash_view.dart';
 
@@ -49,6 +50,9 @@ class _AuthGateState extends State<AuthGate> {
   bool _versionChecked = false;
   bool _splashDone = false;
   bool _firebaseReady = false;
+  bool _draftRecoveryChecked = false;
+  bool _draftRecoveryDone = false;
+  EventDraftRecovery? _recoveredEventDraft;
 
   @override
   void initState() {
@@ -63,6 +67,7 @@ class _AuthGateState extends State<AuthGate> {
       // Fast-path for widget tests injecting a pre-built AuthController.
       _splashDone = true;
       _firebaseReady = true;
+      _draftRecoveryDone = true;
       _controller = widget.authController;
       _controller!.addListener(_onAuthChanged);
       unawaited(_checkVersion());
@@ -92,7 +97,28 @@ class _AuthGateState extends State<AuthGate> {
       _firebaseReady = true;
       _controller = controller;
     });
+    unawaited(_recoverLostDraft());
     _tryCompleteStartup();
+  }
+
+  Future<void> _recoverLostDraft() async {
+    if (_draftRecoveryChecked) return;
+    _draftRecoveryChecked = true;
+    try {
+      final recovered = await EventDraftService.recoverLostCameraDraft();
+      if (!mounted || recovered == null) return;
+      setState(() {
+        _recoveredEventDraft = recovered;
+      });
+    } catch (_) {
+      // Never block startup on draft recovery failures.
+    } finally {
+      if (mounted) {
+        setState(() {
+          _draftRecoveryDone = true;
+        });
+      }
+    }
   }
 
   void _onSplashComplete() {
@@ -184,6 +210,7 @@ class _AuthGateState extends State<AuthGate> {
     final controller = _controller;
     if (!_splashDone ||
         !_firebaseReady ||
+        !_draftRecoveryDone ||
         controller == null ||
         controller.status == AuthStatus.initializing) {
       return BrandedSplashView(
@@ -214,19 +241,36 @@ class _AuthGateState extends State<AuthGate> {
                   setState(() => _stage = _UnauthenticatedStage.register),
             );
           case _UnauthenticatedStage.register:
-            return RegisterPage(
+            return PopScope(
               key: const ValueKey<String>('register'),
-              controller: controller,
-              onBackToLogin: () =>
-                  setState(() => _stage = _UnauthenticatedStage.login),
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) {
+                  setState(() => _stage = _UnauthenticatedStage.login);
+                }
+              },
+              child: RegisterPage(
+                controller: controller,
+                onBackToLogin: () =>
+                    setState(() => _stage = _UnauthenticatedStage.login),
+              ),
             );
         }
       case AuthStatus.authenticated:
         final profile = controller.profile;
+        final recovery = _recoveredEventDraft;
+        if (recovery != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _recoveredEventDraft == recovery) {
+              setState(() => _recoveredEventDraft = null);
+            }
+          });
+        }
         return AppShell(
           key: const ValueKey<String>('authenticated'),
           userProfile: profile,
           isCoordinator: profile?.isCoordinator ?? true,
+          initialEventRecovery: recovery,
           onLogoutTap: _confirmLogout,
           onUpdateProfile: (name, phone, gender) => controller.updateProfile(
             fullName: name,

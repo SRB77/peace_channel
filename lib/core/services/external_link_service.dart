@@ -24,18 +24,37 @@ abstract final class ExternalLinkService {
       return;
     }
 
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && context.mounted) {
-        _showError(context, 'Could not open $trimmed');
+    final isWebUrl = uri.isScheme('http') || uri.isScheme('https');
+    var launched = false;
+
+    if (isWebUrl) {
+      try {
+        launched = await launchUrl(
+          uri,
+          mode: LaunchMode.inAppWebView,
+          webViewConfiguration: const WebViewConfiguration(
+            enableJavaScript: true,
+            enableDomStorage: true,
+          ),
+        );
+      } catch (_) {
+        launched = false;
       }
-    } catch (_) {
-      if (context.mounted) {
-        _showError(context, 'Could not open $trimmed');
+    }
+
+    if (!launched) {
+      try {
+        launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        launched = false;
       }
+    }
+
+    if (!launched && context.mounted) {
+      _showError(context, 'Could not open $trimmed');
     }
   }
 

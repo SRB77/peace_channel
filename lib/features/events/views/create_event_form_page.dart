@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,9 @@ import 'package:peace_channel/features/events/controllers/create_event_controlle
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/models/event_submission.dart';
 import 'package:peace_channel/features/events/models/region_options.dart';
+import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
+import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
 
 /// In-memory image payload picked from camera or gallery.
 class PickedEventImage {
@@ -31,6 +34,8 @@ class CreateEventFormPage extends StatefulWidget {
     this.controller,
     this.onPickImage,
     this.onSubmitted,
+    this.initialDraft,
+    this.initialImage,
   });
 
   final EventCategory category;
@@ -42,6 +47,12 @@ class CreateEventFormPage extends StatefulWidget {
 
   /// Optional callback invoked after an event is successfully submitted.
   final VoidCallback? onSubmitted;
+
+  /// Optional prefilled draft restored after Android process death.
+  final EventDraft? initialDraft;
+
+  /// Optional prefilled image restored after Android process death.
+  final PickedEventImage? initialImage;
 
   @override
   State<CreateEventFormPage> createState() => _CreateEventFormPageState();
@@ -77,10 +88,36 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
     _controller = widget.controller ??
         CreateEventController(repository: widget.repository);
     _controller.addListener(_onControllerChanged);
+
+    final draft = widget.initialDraft;
+    if (draft != null) {
+      _eventTypeController.text = draft.eventType;
+      _eventNameController.text = draft.eventName;
+      _descriptionController.text = draft.description;
+      _venueController.text = draft.place;
+      _maleController.text = draft.male;
+      _femaleController.text = draft.female;
+      _startingDate = draft.startingDate;
+      _endingDate = draft.endingDate;
+      if (EventRegionOptions.states.contains(draft.stateName)) {
+        _selectedState = draft.stateName;
+        final validDistricts = EventRegionOptions.districtsFor(_selectedState);
+        if (draft.district != null && validDistricts.contains(draft.district)) {
+          _selectedDistrict = draft.district;
+        }
+      }
+    }
+
+    final initialImage = widget.initialImage;
+    if (initialImage != null) {
+      _imageBytes = initialImage.bytes;
+      _imageExtension = initialImage.extension;
+    }
   }
 
   @override
   void dispose() {
+    unawaited(EventDraftService.clearDraft());
     _controller.removeListener(_onControllerChanged);
     if (_ownsController) {
       _controller.dispose();
@@ -149,13 +186,43 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
     await _pickImage(source);
   }
 
+  EventDraft _currentDraft() => EventDraft(
+        categoryId: widget.category.id,
+        eventType: _eventTypeController.text,
+        eventName: _eventNameController.text,
+        description: _descriptionController.text,
+        startingDate: _startingDate,
+        endingDate: _endingDate,
+        stateName: _selectedState,
+        district: _selectedDistrict,
+        place: _venueController.text,
+        male: _maleController.text,
+        female: _femaleController.text,
+      );
+
   Future<void> _pickImage(ImageSource source) async {
     try {
       PickedEventImage? picked;
       final customPicker = widget.onPickImage;
       if (customPicker != null) {
         picked = await customPicker(source);
+      } else if (source == ImageSource.camera &&
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
+        final result = await Navigator.of(context).push<InAppCameraResult>(
+          MaterialPageRoute<InAppCameraResult>(
+            builder: (_) => const InAppCameraPage(),
+          ),
+        );
+        if (result != null) {
+          picked = PickedEventImage(
+            bytes: result.bytes,
+            extension: result.extension,
+          );
+        }
       } else {
+        await EventDraftService.saveDraft(_currentDraft());
         final file = await _imagePicker.pickImage(
           source: source,
           imageQuality: 85,
@@ -268,6 +335,7 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
     if (!mounted) return;
 
     if (ok) {
+      unawaited(EventDraftService.clearDraft());
       _showSnackBar('${widget.category.title} event submitted successfully.');
       widget.onSubmitted?.call();
       Navigator.of(context).maybePop();
@@ -361,7 +429,10 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
                   InkWell(
                     onTap: isSubmitting
                         ? null
-                        : () => Navigator.of(context).maybePop(),
+                        : () {
+                            unawaited(EventDraftService.clearDraft());
+                            Navigator.of(context).maybePop();
+                          },
                     borderRadius: BorderRadius.circular(8),
                     child: const Padding(
                       padding: EdgeInsets.all(4),

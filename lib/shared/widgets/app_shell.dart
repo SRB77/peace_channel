@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/services/external_link_service.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/about/views/about_page.dart';
 import 'package:peace_channel/features/auth/models/user_profile.dart';
+import 'package:peace_channel/features/events/models/event_category.dart';
+import 'package:peace_channel/features/events/services/event_draft_service.dart';
+import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
@@ -32,6 +36,7 @@ class AppShell extends StatefulWidget {
     this.onUpdateProfile,
     this.partnersRepository,
     this.helpdeskRepository,
+    this.initialEventRecovery,
   });
 
   /// Optional override for Tab 0 (`Home`). Defaults to [HomePage].
@@ -51,6 +56,7 @@ class AppShell extends StatefulWidget {
       onUpdateProfile;
   final PartnersRepository? partnersRepository;
   final HelpdeskRepository? helpdeskRepository;
+  final EventDraftRecovery? initialEventRecovery;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -63,11 +69,22 @@ class _AppShellState extends State<AppShell> {
       GlobalKey<NavigatorState>();
   late final ValueNotifier<UserProfile?> _profileNotifier;
   int _currentIndex = 0;
+  DateTime? _lastBackPressAt;
+  bool _consumedInitialRecovery = false;
 
   @override
   void initState() {
     super.initState();
     _profileNotifier = ValueNotifier<UserProfile?>(widget.userProfile);
+    final recovery = widget.initialEventRecovery;
+    if (recovery != null && widget.isCoordinator) {
+      _currentIndex = 2;
+      _consumedInitialRecovery = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _pushRecoveredEventForm(recovery);
+      });
+    }
   }
 
   @override
@@ -76,6 +93,40 @@ class _AppShellState extends State<AppShell> {
     if (widget.userProfile != oldWidget.userProfile) {
       _profileNotifier.value = widget.userProfile;
     }
+    final recovery = widget.initialEventRecovery;
+    if (!_consumedInitialRecovery &&
+        recovery != null &&
+        recovery != oldWidget.initialEventRecovery &&
+        widget.isCoordinator) {
+      _consumedInitialRecovery = true;
+      setState(() => _currentIndex = 2);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _pushRecoveredEventForm(recovery);
+      });
+    }
+  }
+
+  void _pushRecoveredEventForm(EventDraftRecovery recovery) {
+    final matchedCategory = EventCategory.all.firstWhere(
+      (c) => c.id == recovery.draft.categoryId,
+      orElse: () => EventCategory.all.first,
+    );
+    final initialImage = recovery.imageBytes != null
+        ? PickedEventImage(
+            bytes: recovery.imageBytes!,
+            extension: recovery.imageExtension,
+          )
+        : null;
+    _createEventNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => CreateEventFormPage(
+          category: matchedCategory,
+          initialDraft: recovery.draft,
+          initialImage: initialImage,
+        ),
+      ),
+    );
   }
 
   @override
@@ -212,21 +263,57 @@ class _AppShellState extends State<AppShell> {
 
     final safeIndex = _currentIndex.clamp(0, pages.length - 1);
 
-    return Scaffold(
-      appBar: PeaceAppBar(
-        onNotificationTap:
-            widget.onNotificationTap ?? () => _showComingSoon('Notifications'),
-        onDonateTap: widget.onDonateTap ??
-            () => ExternalLinkService.openWebsite(context),
-      ),
-      body: IndexedStack(
-        index: safeIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: PeaceBottomNav(
-        currentIndex: safeIndex,
-        isCoordinator: widget.isCoordinator,
-        onTap: _handleTabTap,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (widget.isCoordinator &&
+            _currentIndex == 2 &&
+            (_createEventNavigatorKey.currentState?.canPop() ?? false)) {
+          _createEventNavigatorKey.currentState!.pop();
+          return;
+        }
+        if (_currentIndex == _profileTabIndex &&
+            (_profileNavigatorKey.currentState?.canPop() ?? false)) {
+          _profileNavigatorKey.currentState!.pop();
+          return;
+        }
+        if (_currentIndex != 0) {
+          setState(() => _currentIndex = 0);
+          return;
+        }
+        final now = DateTime.now();
+        if (_lastBackPressAt != null &&
+            now.difference(_lastBackPressAt!) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        _lastBackPressAt = now;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Press back again to exit'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+      },
+      child: Scaffold(
+        appBar: PeaceAppBar(
+          onNotificationTap:
+              widget.onNotificationTap ?? () => _showComingSoon('Notifications'),
+          onDonateTap: widget.onDonateTap ??
+              () => ExternalLinkService.openWebsite(context),
+        ),
+        body: IndexedStack(
+          index: safeIndex,
+          children: pages,
+        ),
+        bottomNavigationBar: PeaceBottomNav(
+          currentIndex: safeIndex,
+          isCoordinator: widget.isCoordinator,
+          onTap: _handleTabTap,
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,9 +17,11 @@ import 'package:peace_channel/features/auth/views/onboarding_page.dart';
 import 'package:peace_channel/features/auth/views/register_page.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
 import 'package:peace_channel/features/events/models/event_submission.dart';
+import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
+import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
 import 'package:peace_channel/features/home/controllers/home_controller.dart';
@@ -1066,6 +1069,221 @@ void main() {
       expect(repo.lastSubmission!.female, 22);
       expect(repo.lastImageBytes, isNotNull);
       expect(repo.lastImageExtension, 'png');
+    },
+  );
+
+  test(
+    'EventDraft toJson/fromJson and EventDraftService save/load/clear round-trip',
+    () async {
+      await EventDraftService.clearDraft();
+      expect(await EventDraftService.loadDraft(), isNull);
+
+      final start = DateTime(2026, 6, 1, 9, 30);
+      final end = DateTime(2026, 6, 2, 16, 0);
+      final draft = EventDraft(
+        categoryId: 'peace_club',
+        eventType: 'Workshop',
+        eventName: 'Kohima Youth Meet',
+        description: 'Peacebuilding dialogue for youth leaders.',
+        startingDate: start,
+        endingDate: end,
+        stateName: 'Nagaland',
+        district: 'Kohima',
+        place: 'NEISSR Hall',
+        male: '15',
+        female: '20',
+      );
+
+      final decoded = EventDraft.fromJson(draft.toJson());
+      expect(decoded.categoryId, 'peace_club');
+      expect(decoded.eventType, 'Workshop');
+      expect(decoded.eventName, 'Kohima Youth Meet');
+      expect(decoded.description, 'Peacebuilding dialogue for youth leaders.');
+      expect(decoded.startingDate, start);
+      expect(decoded.endingDate, end);
+      expect(decoded.stateName, 'Nagaland');
+      expect(decoded.district, 'Kohima');
+      expect(decoded.place, 'NEISSR Hall');
+      expect(decoded.male, '15');
+      expect(decoded.female, '20');
+
+      await EventDraftService.saveDraft(draft);
+      final loaded = await EventDraftService.loadDraft();
+      expect(loaded, isNotNull);
+      expect(loaded!.categoryId, 'peace_club');
+      expect(loaded.eventName, 'Kohima Youth Meet');
+      expect(loaded.startingDate, start);
+      expect(loaded.endingDate, end);
+      expect(loaded.district, 'Kohima');
+
+      await EventDraftService.clearDraft();
+      expect(await EventDraftService.loadDraft(), isNull);
+    },
+  );
+
+  testWidgets(
+    'AppShell PopScope pops nested navigators, switches to Home, and shows exit prompt on Home root',
+    (WidgetTester tester) async {
+      final repo = _FakeHomeRepository(
+        onFetch: () async => <EventModel>[],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppShell(
+            homeTab: HomePage(repository: repo),
+            isCoordinator: true,
+            partnersRepository: _FakePartnersRepository(
+              onFetch: () async => PartnerModel.samplePartners,
+            ),
+            helpdeskRepository: _FakeHelpdeskRepository(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Profile -> AboutPage: system back pops nested navigator to ProfilePage.
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      await tester.ensureVisible(find.text('About Peace Channel'));
+      await tester.tap(find.text('About Peace Channel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutPage), findsOneWidget);
+
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutPage), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+
+      // 2. Create Event -> CreateEventFormPage: system back pops back to CreateEventPage.
+      await tester.tap(find.bySemanticsLabel('Create'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateEventPage), findsOneWidget);
+
+      await tester.tap(find.text('Peace Club'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateEventFormPage), findsOneWidget);
+
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateEventFormPage), findsNothing);
+      expect(find.byType(CreateEventPage), findsOneWidget);
+
+      // 3. Non-Home tab (UN SDG): system back switches to Home (tab 0).
+      await tester.tap(find.bySemanticsLabel('UN SDG'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UnSdgPage), findsOneWidget);
+
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pumpAndSettle();
+      final nav = tester.widget<PeaceBottomNav>(find.byType(PeaceBottomNav));
+      expect(nav.currentIndex, 0);
+      expect(find.byType(HomePage), findsOneWidget);
+
+      // 4. Home tab root: first system back shows double-back exit SnackBar.
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Press back again to exit'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AuthGate RegisterPage back navigation returns to LoginPage',
+    (WidgetTester tester) async {
+      final authRepo = _FakeAuthRepository();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            authRepository: authRepo,
+            versionService: _FakeVersionService(),
+            initializeFirebase: () async => true,
+            skipOnboarding: true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginPage), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Register'));
+      await tester.tap(find.text('Register'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RegisterPage), findsOneWidget);
+
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(RegisterPage), findsNothing);
+      expect(find.byType(LoginPage), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InAppCameraPage shows empty-camera fallback UI and pops on Close',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).push<InAppCameraResult>(
+                    MaterialPageRoute<InAppCameraResult>(
+                      builder: (_) => InAppCameraPage(
+                        camerasProvider: () async => <CameraDescription>[],
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open Camera'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Camera'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InAppCameraPage), findsOneWidget);
+      expect(
+        find.text('No camera is available on this device.'),
+        findsOneWidget,
+      );
+      expect(find.text('Close'), findsOneWidget);
+
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InAppCameraPage), findsNothing);
+      expect(find.text('Open Camera'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InAppCameraPage shows friendly message when camera permission is denied',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: InAppCameraPage(
+            camerasProvider: () async {
+              throw CameraException('CameraAccessDenied', 'Permission denied');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Camera permission was denied. Please allow camera access in your device settings.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Close'), findsOneWidget);
     },
   );
 }
