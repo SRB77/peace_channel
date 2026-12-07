@@ -26,32 +26,47 @@ class InternshipController extends ChangeNotifier {
   bool _isSubmitting = false;
   bool _isLoadingPrefill = false;
   String? _errorMessage;
+  bool _disposed = false;
 
   bool get isSubmitting => _isSubmitting;
   bool get isLoadingPrefill => _isLoadingPrefill;
   String? get errorMessage => _errorMessage;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
   Future<VolunteerPrefill> loadPrefill() async {
     _isLoadingPrefill = true;
-    notifyListeners();
+    _safeNotify();
     try {
-      return await _repository.loadPrefill();
+      final prefill = await _repository.loadPrefill();
+      if (_disposed) return prefill;
+      return prefill;
     } finally {
       _isLoadingPrefill = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<bool> submit(InternshipApplication application) async {
-    if (_isSubmitting) return false;
+    if (_disposed || _isSubmitting) return false;
     _isSubmitting = true;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await _repository.submitApplication(application);
+      if (_disposed) return false;
       return true;
     } catch (error) {
+      if (_disposed) return false;
       _errorMessage = error
           .toString()
           .replaceFirst('Exception: ', '')
@@ -63,7 +78,7 @@ class InternshipController extends ChangeNotifier {
       return false;
     } finally {
       _isSubmitting = false;
-      notifyListeners();
+      _safeNotify();
     }
   }
 }

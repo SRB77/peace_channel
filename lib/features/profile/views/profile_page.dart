@@ -140,7 +140,7 @@ class _ProfileSummaryCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontFamily: 'Lato',
+                    fontFamily: 'Poppins',
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
                     height: 1.15,

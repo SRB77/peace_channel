@@ -155,7 +155,7 @@ class _InAppCameraPageState extends State<InAppCameraPage>
 
     final controller = CameraController(
       camera,
-      ResolutionPreset.high,
+      ResolutionPreset.medium,
       enableAudio: false,
     );
 

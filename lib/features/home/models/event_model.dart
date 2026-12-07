@@ -139,12 +139,20 @@ class EventModel {
     return '';
   }
 
+  static const int _minEpochMs = -8640000000000000;
+  static const int _maxEpochMs = 8640000000000000;
+
   static DateTime? _readDate(dynamic value) {
     if (value == null) return null;
     if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
     if (value is int) {
-      return DateTime.fromMillisecondsSinceEpoch(value);
+      if (value < _minEpochMs || value > _maxEpochMs) return null;
+      try {
+        return DateTime.fromMillisecondsSinceEpoch(value);
+      } catch (_) {
+        return null;
+      }
     }
     if (value is String && value.trim().isNotEmpty) {
       return DateTime.tryParse(value.trim());

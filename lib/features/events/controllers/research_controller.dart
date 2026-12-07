@@ -20,24 +20,37 @@ class ResearchController extends ChangeNotifier {
 
   ResearchSubmitStatus _status = ResearchSubmitStatus.idle;
   String? _errorMessage;
+  bool _disposed = false;
 
   ResearchSubmitStatus get status => _status;
   String? get errorMessage => _errorMessage;
   bool get isSubmitting => _status == ResearchSubmitStatus.submitting;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
   Future<bool> submit(ResearchSubmission submission) async {
-    if (isSubmitting) return false;
+    if (_disposed || isSubmitting) return false;
 
     _status = ResearchSubmitStatus.submitting;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       await _repository.createResearch(submission);
+      if (_disposed) return false;
       _status = ResearchSubmitStatus.success;
-      notifyListeners();
+      _safeNotify();
       return true;
     } on FirebaseException catch (error) {
+      if (_disposed) return false;
       _status = ResearchSubmitStatus.error;
       if (error.code == 'permission-denied' || error.code == 'unauthorized') {
         _errorMessage =
@@ -50,17 +63,19 @@ class ResearchController extends ChangeNotifier {
         _errorMessage =
             error.message ?? 'Unable to save research record. Please try again.';
       }
-      notifyListeners();
+      _safeNotify();
       return false;
     } on StateError catch (error) {
+      if (_disposed) return false;
       _status = ResearchSubmitStatus.error;
       _errorMessage = error.message;
-      notifyListeners();
+      _safeNotify();
       return false;
     } catch (_) {
+      if (_disposed) return false;
       _status = ResearchSubmitStatus.error;
       _errorMessage = 'Could not submit research record. Please try again.';
-      notifyListeners();
+      _safeNotify();
       return false;
     }
   }

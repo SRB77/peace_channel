@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/events/controllers/create_event_controller.dart';
 import 'package:peace_channel/features/events/models/event_category.dart';
@@ -825,11 +826,12 @@ class _ImagePickerCard extends StatelessWidget {
                   ),
                 ],
               )
-            : const Center(
-                child: Icon(
-                  Icons.image_outlined,
-                  size: 62,
-                  color: AppColors.textMuted,
+            : Center(
+                child: Image.asset(
+                  AppAssets.categoryImg,
+                  width: 68,
+                  height: 68,
+                  fit: BoxFit.contain,
                 ),
               ),
       ),

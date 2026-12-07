@@ -22,7 +22,7 @@ class UnSdgPage extends StatelessWidget {
             'UN SDG & Peace Channel',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Lato',
+              fontFamily: 'Poppins',
               fontSize: 22,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,

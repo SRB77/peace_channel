@@ -94,7 +94,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                           slide.title,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontFamily: 'Lato',
+                            fontFamily: 'Poppins',
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFF334155),

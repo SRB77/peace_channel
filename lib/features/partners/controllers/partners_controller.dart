@@ -20,21 +20,35 @@ class PartnersController extends ChangeNotifier {
   PartnersStatus _status = PartnersStatus.loading;
   List<PartnerModel> _partners = const <PartnerModel>[];
   String? _errorMessage;
+  bool _disposed = false;
 
   PartnersStatus get status => _status;
   List<PartnerModel> get partners => List<PartnerModel>.unmodifiable(_partners);
   String? get errorMessage => _errorMessage;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
   Future<void> loadPartners() async {
+    if (_disposed) return;
     _status = PartnersStatus.loading;
     _errorMessage = null;
-    notifyListeners();
+    _safeNotify();
 
     try {
       final loaded = await _repository.fetchPartners();
+      if (_disposed) return;
       _partners = loaded;
       _status = loaded.isEmpty ? PartnersStatus.empty : PartnersStatus.success;
     } catch (error) {
+      if (_disposed) return;
       _errorMessage = error
           .toString()
           .replaceFirst('Exception: ', '')
@@ -44,7 +58,7 @@ class PartnersController extends ChangeNotifier {
       }
       _status = PartnersStatus.error;
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> refresh() => loadPartners();

@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:peace_channel/core/services/app_image_cache.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/home/controllers/home_controller.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
@@ -25,10 +29,14 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const int _batchSize = 5;
+
   late final HomeController _controller;
   late final bool _ownsController;
   final TextEditingController _searchController = TextEditingController();
   bool _isSearchOpen = false;
+  int _visibleCount = _batchSize;
+  String _lastPrecacheSignature = '';
 
   @override
   void initState() {
@@ -61,8 +69,78 @@ class _HomePageState extends State<HomePage> {
       _isSearchOpen = !_isSearchOpen;
       if (!_isSearchOpen) {
         _searchController.clear();
+        _visibleCount = _batchSize;
         _controller.setSearchQuery('');
       }
+    });
+  }
+
+  void _onSearchChanged(String query) {
+    setState(() {
+      _visibleCount = _batchSize;
+    });
+    _controller.setSearchQuery(query);
+  }
+
+  void _onClearSearch() {
+    _searchController.clear();
+    setState(() {
+      _visibleCount = _batchSize;
+    });
+    _controller.setSearchQuery('');
+  }
+
+  Future<void> _onRefresh() {
+    setState(() {
+      _visibleCount = _batchSize;
+    });
+    return _controller.refresh();
+  }
+
+  bool _handleScrollNotification(
+    ScrollNotification notification,
+    int totalCount,
+  ) {
+    if (notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 300) {
+      var nextVisibleCount = _visibleCount;
+      if (_visibleCount < totalCount) {
+        nextVisibleCount = (_visibleCount + _batchSize).clamp(0, totalCount);
+        setState(() {
+          _visibleCount = nextVisibleCount;
+        });
+      }
+      if (nextVisibleCount >= totalCount - _batchSize &&
+          (notification is ScrollEndNotification ||
+              (notification is ScrollUpdateNotification &&
+                  !_controller.isLoadingMore &&
+                  _controller.hasMore))) {
+        unawaited(_controller.loadMoreEvents());
+      }
+    }
+    return false;
+  }
+
+  void _scheduleUpcomingPrecache(
+    List<EventModel> filteredEvents,
+    int itemCount,
+  ) {
+    if (itemCount >= filteredEvents.length) return;
+    final upcomingUrls = filteredEvents
+        .skip(itemCount)
+        .map((e) => e.photo)
+        .where((url) => url.isNotEmpty)
+        .take(3)
+        .toList(growable: false);
+    if (upcomingUrls.isEmpty) return;
+
+    final signature = '$itemCount:${upcomingUrls.join('|')}';
+    if (signature == _lastPrecacheSignature) return;
+    _lastPrecacheSignature = signature;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppImageCache.precacheUrls(context, upcomingUrls, maxCount: 3);
     });
   }
 
@@ -89,11 +167,8 @@ class _HomePageState extends State<HomePage> {
           searchQuery: _controller.searchQuery,
           onCreateEventTap: widget.onCreateEventTap,
           onToggleSearch: _toggleSearch,
-          onSearchChanged: _controller.setSearchQuery,
-          onClearSearch: () {
-            _searchController.clear();
-            _controller.setSearchQuery('');
-          },
+          onSearchChanged: _onSearchChanged,
+          onClearSearch: _onClearSearch,
         ),
         Expanded(
           child: _buildBody(),
@@ -115,7 +190,7 @@ class _HomePageState extends State<HomePage> {
       case HomeStatus.empty:
         return RefreshIndicator(
           color: AppColors.primaryBlue,
-          onRefresh: _controller.refresh,
+          onRefresh: _onRefresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
@@ -126,41 +201,69 @@ class _HomePageState extends State<HomePage> {
                   subtitle:
                       'Check back soon for upcoming Peace Channel activities.',
                   actionLabel: 'Refresh',
-                  onAction: _controller.refresh,
+                  onAction: _onRefresh,
                 ),
               ),
             ],
           ),
         );
       case HomeStatus.success:
-        final visibleEvents = _controller.filteredEvents;
-        if (visibleEvents.isEmpty) {
+        final filteredEvents = _controller.filteredEvents;
+        if (filteredEvents.isEmpty) {
           return EmptyView(
             title: 'No matching events',
             subtitle: 'Try clearing your search or selecting another category.',
             actionLabel: 'Clear filters',
             onAction: () {
               _searchController.clear();
+              setState(() {
+                _visibleCount = _batchSize;
+              });
               _controller.clearFilters();
             },
           );
         }
 
+        final itemCount = _visibleCount.clamp(0, filteredEvents.length);
+        _scheduleUpcomingPrecache(filteredEvents, itemCount);
+        final showLoadingMore = _controller.isLoadingMore;
+
         return RefreshIndicator(
           color: AppColors.primaryBlue,
-          onRefresh: _controller.refresh,
-          child: ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-            itemCount: visibleEvents.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 14),
-            itemBuilder: (context, index) {
-              final event = visibleEvents[index];
-              return _EventCard(
-                event: event,
-                onTap: () => _openEventDetail(event),
-              );
-            },
+          onRefresh: _onRefresh,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) =>
+                _handleScrollNotification(notification, filteredEvents.length),
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+              itemCount: itemCount + (showLoadingMore ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox(height: 14),
+              itemBuilder: (context, index) {
+                if (index >= itemCount) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                final event = filteredEvents[index];
+                return RepaintBoundary(
+                  child: _EventCard(
+                    event: event,
+                    onTap: () => _openEventDetail(event),
+                  ),
+                );
+              },
+            ),
           ),
         );
     }
@@ -198,7 +301,7 @@ class _HomeHeader extends StatelessWidget {
               const Text(
                 'Events',
                 style: TextStyle(
-                  fontFamily: 'Lato',
+                  fontFamily: 'Poppins',
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
@@ -411,29 +514,23 @@ class _EventImage extends StatelessWidget {
       return _ImagePlaceholder(height: height);
     }
 
-    return Image.network(
-      photoUrl,
+    return CachedNetworkImage(
+      imageUrl: photoUrl,
+      cacheManager: AppImageCache.instance,
+      maxWidthDiskCache: 800,
+      memCacheWidth: 800,
       height: height,
       width: double.infinity,
       fit: BoxFit.cover,
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) return child;
-        return Container(
-          height: height,
-          width: double.infinity,
-          color: AppColors.lightTint,
-          alignment: Alignment.center,
-          child: const SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              color: AppColors.primaryBlue,
-            ),
-          ),
-        );
-      },
-      errorBuilder: (_, _, _) => _ImagePlaceholder(height: height),
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: const Duration(milliseconds: 80),
+      useOldImageOnUrlChange: true,
+      placeholder: (_, _) => Container(
+        height: height,
+        width: double.infinity,
+        color: AppColors.lightTint,
+      ),
+      errorWidget: (_, _, _) => _ImagePlaceholder(height: height),
     );
   }
 }

@@ -1,6 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:peace_channel/features/home/models/event_model.dart';
 
+/// A single page of events returned by [PaginatedHomeRepository.fetchEventsPage].
+class EventsPage {
+  const EventsPage({
+    required this.items,
+    this.lastCursor,
+    required this.hasMore,
+  });
+
+  final List<EventModel> items;
+  final Object? lastCursor;
+  final bool hasMore;
+}
+
 /// Contract for loading Peace Channel events for the Home feed.
 abstract interface class HomeRepository {
   Future<List<EventModel>?> fetchCachedEvents();
@@ -8,12 +21,18 @@ abstract interface class HomeRepository {
   Future<List<EventModel>> fetchEvents();
 }
 
-/// Firestore-backed implementation of [HomeRepository] reading from the
+/// Optional paginated extension of [HomeRepository] for cursor-based loading.
+abstract interface class PaginatedHomeRepository implements HomeRepository {
+  Future<EventsPage> fetchEventsPage({int limit = 10, Object? startAfter});
+}
+
+/// Firestore-backed implementation of [PaginatedHomeRepository] reading from the
 /// `events` collection with offline cache fallback.
-class FirestoreHomeRepository implements HomeRepository {
+class FirestoreHomeRepository implements PaginatedHomeRepository {
   FirestoreHomeRepository({this.firestore});
 
   final FirebaseFirestore? firestore;
+  List<EventModel> _sortedEventsCache = const <EventModel>[];
 
   FirebaseFirestore get _db => firestore ?? FirebaseFirestore.instance;
 
@@ -24,7 +43,7 @@ class FirestoreHomeRepository implements HomeRepository {
         const GetOptions(source: Source.cache),
       );
       if (snapshot.docs.isEmpty) return null;
-      return _mapAndSort(snapshot);
+      return _mapAndSort(snapshot).take(10).toList(growable: false);
     } catch (_) {
       return null;
     }
@@ -32,22 +51,53 @@ class FirestoreHomeRepository implements HomeRepository {
 
   @override
   Future<List<EventModel>> fetchEvents() async {
-    final collection = _db.collection('events');
+    final snapshot = await _getWithCacheFallback(_db.collection('events'));
+    return _mapAndSort(snapshot);
+  }
 
-    QuerySnapshot<Map<String, dynamic>> snapshot;
+  @override
+  Future<EventsPage> fetchEventsPage({
+    int limit = 10,
+    Object? startAfter,
+  }) async {
+    if (startAfter == null) {
+      final snapshot = await _getWithCacheFallback(_db.collection('events'));
+      _sortedEventsCache = _mapAndSort(snapshot);
+    }
+
+    final all = _sortedEventsCache;
+    final offset = startAfter is int && startAfter >= 0 ? startAfter : 0;
+    if (offset >= all.length) {
+      return const EventsPage(
+        items: <EventModel>[],
+        lastCursor: null,
+        hasMore: false,
+      );
+    }
+
+    final nextOffset = (offset + limit).clamp(offset, all.length);
+    final slice = all.sublist(offset, nextOffset);
+    return EventsPage(
+      items: slice,
+      lastCursor: nextOffset < all.length ? nextOffset : null,
+      hasMore: nextOffset < all.length,
+    );
+  }
+
+  Future<QuerySnapshot<Map<String, dynamic>>> _getWithCacheFallback(
+    Query<Map<String, dynamic>> query,
+  ) async {
     try {
-      snapshot = await collection.get(
+      return await query.get(
         const GetOptions(source: Source.serverAndCache),
       );
     } on FirebaseException {
       // Fall back to local Firestore persistence when network is unavailable
       // across low-connectivity regions.
-      snapshot = await collection.get(
+      return query.get(
         const GetOptions(source: Source.cache),
       );
     }
-
-    return _mapAndSort(snapshot);
   }
 
   List<EventModel> _mapAndSort(

@@ -49,6 +49,9 @@ class PeaceEducationModel {
         .toList(growable: false);
   }
 
+  static const int _minEpochMs = -8640000000000000;
+  static const int _maxEpochMs = 8640000000000000;
+
   static String _formatDateLabel(dynamic value) {
     if (value == null) return '';
     if (value is String) return value.trim();
@@ -58,7 +61,12 @@ class PeaceEducationModel {
     } else if (value is DateTime) {
       date = value;
     } else if (value is int) {
-      date = DateTime.fromMillisecondsSinceEpoch(value);
+      if (value < _minEpochMs || value > _maxEpochMs) return '';
+      try {
+        date = DateTime.fromMillisecondsSinceEpoch(value);
+      } catch (_) {
+        return '';
+      }
     }
     if (date == null) return '';
     const months = <String>[

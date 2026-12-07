@@ -196,7 +196,7 @@ class _VolunteerPageState extends State<VolunteerPage> {
               const Text(
                 'Volunteer & Internships',
                 style: TextStyle(
-                  fontFamily: 'Lato',
+                  fontFamily: 'Poppins',
                   fontSize: 23,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,

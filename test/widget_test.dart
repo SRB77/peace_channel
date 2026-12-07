@@ -68,6 +68,28 @@ class _FakeHomeRepository implements HomeRepository {
       onFetchCached?.call() ?? Future<List<EventModel>?>.value(null);
 }
 
+class _FakePaginatedHomeRepository implements PaginatedHomeRepository {
+  _FakePaginatedHomeRepository({
+    required this.onFetchPage,
+  });
+
+  final Future<EventsPage> Function({int limit, Object? startAfter}) onFetchPage;
+
+  @override
+  Future<List<EventModel>?> fetchCachedEvents() =>
+      Future<List<EventModel>?>.value(null);
+
+  @override
+  Future<List<EventModel>> fetchEvents() async {
+    final page = await onFetchPage(limit: 10, startAfter: null);
+    return page.items;
+  }
+
+  @override
+  Future<EventsPage> fetchEventsPage({int limit = 10, Object? startAfter}) =>
+      onFetchPage(limit: limit, startAfter: startAfter);
+}
+
 class _FakeInternshipRepository implements InternshipRepository {
   _FakeInternshipRepository({
     this.prefill = const VolunteerPrefill(),
@@ -1009,8 +1031,14 @@ void main() {
       expect(repo.lastSubmission, isNull);
 
       // Pick photo via camera/gallery bottom sheet.
-      await tester.ensureVisible(find.byIcon(Icons.image_outlined));
-      await tester.tap(find.byIcon(Icons.image_outlined));
+      final imagePickerIcon = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == AppAssets.categoryImg,
+      );
+      await tester.ensureVisible(imagePickerIcon);
+      await tester.tap(imagePickerIcon);
       await tester.pumpAndSettle();
       expect(find.text('Take Photo'), findsOneWidget);
       expect(find.text('Choose from Gallery'), findsOneWidget);
@@ -1454,6 +1482,7 @@ void main() {
 
   _registerSuccessStoryTests();
   _registerPeaceEducationTests();
+  _registerDebugUnitCoverageTests();
 }
 
 class _FakeResearchRepository implements ResearchRepository {
@@ -1567,15 +1596,22 @@ void _registerSuccessStoryTests() {
 class _FakePeaceEducationRepository implements PeaceEducationRepository {
   _FakePeaceEducationRepository({
     this.items = const <PeaceEducationModel>[],
+    this.onFetch,
   });
 
   final List<PeaceEducationModel> items;
+  final Future<List<PeaceEducationModel>> Function()? onFetch;
 
   @override
   Future<List<PeaceEducationModel>?> fetchCachedItems() async => null;
 
   @override
-  Future<List<PeaceEducationModel>> fetchItems() async => items;
+  Future<List<PeaceEducationModel>> fetchItems() async {
+    if (onFetch != null) {
+      return onFetch!();
+    }
+    return items;
+  }
 }
 
 void _registerPeaceEducationTests() {
@@ -1672,4 +1708,301 @@ class _FakeEventRepository implements EventRepository {
     lastImageExtension = imageExtension;
     return 'event-123';
   }
+}
+
+void _registerDebugUnitCoverageTests() {
+  testWidgets(
+    'PeaceBottomNav renders 4 tabs for member and 5 tabs for coordinator',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: PeaceBottomNav(
+              currentIndex: 0,
+              onTap: (_) {},
+              isCoordinator: false,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Home'), findsOneWidget);
+      expect(find.bySemanticsLabel('UN SDG'), findsOneWidget);
+      expect(find.bySemanticsLabel('Create'), findsNothing);
+      expect(find.bySemanticsLabel('Volunteer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Profile'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            bottomNavigationBar: PeaceBottomNav(
+              currentIndex: 0,
+              onTap: (_) {},
+              isCoordinator: true,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Home'), findsOneWidget);
+      expect(find.bySemanticsLabel('UN SDG'), findsOneWidget);
+      expect(find.bySemanticsLabel('Create'), findsOneWidget);
+      expect(find.bySemanticsLabel('Volunteer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Profile'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PeaceAppBar and PeaceBottomNav remain visible across CircularsPage, CreateEventFormPage, and EditProfilePage',
+    (WidgetTester tester) async {
+      final repo = _FakeHomeRepository(
+        onFetch: () async => <EventModel>[],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppShell(
+            homeTab: HomePage(repository: repo),
+            isCoordinator: true,
+            partnersRepository: _FakePartnersRepository(
+              onFetch: () async => PartnerModel.samplePartners,
+            ),
+            helpdeskRepository: _FakeHelpdeskRepository(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      // CircularsPage keeps PeaceAppBar and PeaceBottomNav visible.
+      await tester.tap(find.byIcon(Icons.notifications_outlined));
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularsPage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      await WidgetsBinding.instance.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      // CreateEventFormPage keeps PeaceAppBar and PeaceBottomNav visible.
+      await tester.tap(find.bySemanticsLabel('Create'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Peace Club'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateEventFormPage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+
+      // EditProfilePage keeps PeaceAppBar and PeaceBottomNav visible.
+      await tester.tap(find.bySemanticsLabel('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditProfilePage), findsOneWidget);
+      expect(find.byType(PeaceAppBar), findsOneWidget);
+      expect(find.byType(PeaceBottomNav), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PeaceEducationPage handles EmptyView and ErrorView with Retry recovery',
+    (WidgetTester tester) async {
+      final emptyRepo = _FakePeaceEducationRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PeaceEducationPage(repository: emptyRepo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmptyView), findsOneWidget);
+      expect(find.text('No Peace Education Content'), findsOneWidget);
+
+      var attempts = 0;
+      final retryRepo = _FakePeaceEducationRepository(
+        onFetch: () async {
+          attempts += 1;
+          if (attempts == 1) {
+            throw Exception('Network error');
+          }
+          return const <PeaceEducationModel>[
+            PeaceEducationModel(
+              id: 'pe-retry',
+              title: 'Recovered Peace Module',
+              description: 'Loaded after retry.',
+              images: <String>[],
+              links: <String>[],
+              dateLabel: '10th April, 2025',
+            ),
+          ];
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PeaceEducationPage(
+              key: const ValueKey<String>('retry-pe'),
+              repository: retryRepo,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorView), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorView), findsNothing);
+      expect(find.text('Recovered Peace Module'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'HomePage incremental batching renders first 5 events, loads more on scroll, and clearing search restores all events',
+    (WidgetTester tester) async {
+      final events = List<EventModel>.generate(
+        15,
+        (index) {
+          final number = (index + 1).toString().padLeft(2, '0');
+          return _sampleEvent(
+            id: 'batch-$number',
+            eventName: 'Batch Event $number',
+            eventType: 'Peace Club',
+          );
+        },
+      );
+
+      final repo = _FakeHomeRepository(onFetch: () async => events);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomePage(repository: repo),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // First batch (_batchSize = 5) shows initial events without rendering item 06+.
+      expect(find.textContaining('Batch Event 01'), findsOneWidget);
+      expect(find.textContaining('Batch Event 06'), findsNothing);
+
+      // Scroll through the feed to trigger incremental batching up to item 06 and 15.
+      await tester.scrollUntilVisible(
+        find.textContaining('Batch Event 06'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Batch Event 06 (club)'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.textContaining('Batch Event 15'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Batch Event 15 (club)'), findsOneWidget);
+
+      // Search filters to a single event, and clearing restores the feed.
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Batch Event 15');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Batch Event 15 (club)'), findsOneWidget);
+      expect(find.textContaining('Batch Event 01'), findsNothing);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TextField),
+          matching: find.byIcon(Icons.close),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Batch Event 01'), findsOneWidget);
+    },
+  );
+
+  test(
+    'HomeController.loadMoreEvents appends page 2 from PaginatedHomeRepository and stops when hasMore is false',
+    () async {
+      final page1 = List<EventModel>.generate(
+        10,
+        (index) {
+          final number = (index + 1).toString().padLeft(2, '0');
+          return _sampleEvent(
+            id: 'page1-$number',
+            eventName: 'Page 1 Event $number',
+            eventType: 'Peace Club',
+          );
+        },
+      );
+      final page2 = List<EventModel>.generate(
+        3,
+        (index) {
+          final number = (index + 1).toString().padLeft(2, '0');
+          return _sampleEvent(
+            id: 'page2-$number',
+            eventName: 'Page 2 Event $number',
+            eventType: 'Peace Club',
+          );
+        },
+      );
+
+      final cursorsRequested = <Object?>[];
+      final repo = _FakePaginatedHomeRepository(
+        onFetchPage: ({int limit = 10, Object? startAfter}) async {
+          cursorsRequested.add(startAfter);
+          if (startAfter == null) {
+            return EventsPage(
+              items: page1,
+              lastCursor: 'cursor-1',
+              hasMore: true,
+            );
+          }
+          if (startAfter == 'cursor-1') {
+            return EventsPage(
+              items: page2,
+              lastCursor: 'cursor-2',
+              hasMore: false,
+            );
+          }
+          return const EventsPage(items: <EventModel>[], hasMore: false);
+        },
+      );
+
+      final controller = HomeController(repository: repo);
+      await controller.loadEvents();
+
+      expect(controller.status, HomeStatus.success);
+      expect(controller.events.length, 10);
+      expect(controller.hasMore, isTrue);
+      expect(controller.isLoadingMore, isFalse);
+      expect(cursorsRequested, <Object?>[null]);
+
+      await controller.loadMoreEvents();
+
+      expect(controller.events.length, 13);
+      expect(controller.events.last.id, 'page2-03');
+      expect(controller.hasMore, isFalse);
+      expect(controller.isLoadingMore, isFalse);
+      expect(cursorsRequested, <Object?>[null, 'cursor-1']);
+
+      // Subsequent loadMoreEvents call must be a no-op once hasMore is false.
+      await controller.loadMoreEvents();
+
+      expect(controller.events.length, 13);
+      expect(cursorsRequested, <Object?>[null, 'cursor-1']);
+    },
+  );
 }

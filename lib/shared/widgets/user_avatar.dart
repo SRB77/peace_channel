@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 
@@ -34,28 +35,16 @@ class UserAvatar extends StatelessWidget {
       ),
       child: ClipOval(
         child: hasNetworkAvatar
-            ? Image.network(
-                trimmedUrl,
+            ? CachedNetworkImage(
+                imageUrl: trimmedUrl,
+                memCacheWidth: (size * 3).round(),
                 width: size,
                 height: size,
                 fit: BoxFit.cover,
-                loadingBuilder: (context, child, loadingProgress) {
-                  if (loadingProgress == null) return child;
-                  return Container(
-                    color: AppColors.lightTint,
-                    alignment: Alignment.center,
-                    child: SizedBox(
-                      width: size * 0.28,
-                      height: size * 0.28,
-                      child: const CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.primaryBlue,
-                      ),
-                    ),
-                  );
-                },
-                errorBuilder: (context, error, stackTrace) {
-                  debugPrint('UserAvatar load failed ($trimmedUrl): $error');
+                fadeInDuration: const Duration(milliseconds: 150),
+                placeholder: (_, _) => Container(color: AppColors.lightTint),
+                errorWidget: (_, url, error) {
+                  debugPrint('UserAvatar load failed ($url): $error');
                   return _fallback();
                 },
               )

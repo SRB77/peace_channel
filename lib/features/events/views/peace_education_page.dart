@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/services/external_link_service.dart';
@@ -359,23 +360,16 @@ class _ImageCarouselState extends State<_ImageCarousel> {
               controller: _pageController,
               itemCount: widget.images.length,
               onPageChanged: (index) => setState(() => _activePage = index),
-              itemBuilder: (context, index) => Image.network(
-                widget.images[index],
+              itemBuilder: (context, index) => CachedNetworkImage(
+                imageUrl: widget.images[index],
+                memCacheWidth: 800,
                 fit: BoxFit.cover,
                 width: double.infinity,
-                loadingBuilder: (context, child, progress) {
-                  if (progress == null) return child;
-                  return const ColoredBox(
-                    color: AppColors.lightTint,
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: AppColors.primaryBlue,
-                      ),
-                    ),
-                  );
-                },
-                errorBuilder: (_, _, _) => const ColoredBox(
+                fadeInDuration: const Duration(milliseconds: 150),
+                placeholder: (_, _) => const ColoredBox(
+                  color: AppColors.lightTint,
+                ),
+                errorWidget: (_, _, _) => const ColoredBox(
                   color: AppColors.lightTint,
                   child: Center(
                     child: Icon(
