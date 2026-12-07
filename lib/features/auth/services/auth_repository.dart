@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:peace_channel/core/services/firebase_service.dart';
 import 'package:peace_channel/features/auth/models/user_profile.dart';
@@ -21,6 +25,7 @@ abstract interface class AuthRepository {
     required String password,
     required String phone,
     required String gender,
+    String? avatarPath,
   });
 
   Future<void> sendPasswordReset(String email);
@@ -44,13 +49,16 @@ class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository({
     this.auth,
     this.firestore,
+    this.storage,
   });
 
   final FirebaseAuth? auth;
   final FirebaseFirestore? firestore;
+  final FirebaseStorage? storage;
 
   FirebaseAuth get _auth => auth ?? FirebaseAuth.instance;
   FirebaseFirestore get _db => firestore ?? FirebaseFirestore.instance;
+  FirebaseStorage get _storage => storage ?? FirebaseStorage.instance;
 
   @override
   Stream<String?> authUidChanges() {
@@ -92,6 +100,7 @@ class FirebaseAuthRepository implements AuthRepository {
     required String password,
     required String phone,
     required String gender,
+    String? avatarPath,
   }) async {
     _ensureInitialized();
     final trimmedEmail = email.trim();
@@ -109,6 +118,40 @@ class FirebaseAuthRepository implements AuthRepository {
 
     await user.updateDisplayName(trimmedName);
 
+    var avatarUrl = '';
+    final trimmedAvatarPath = avatarPath?.trim() ?? '';
+    if (trimmedAvatarPath.isNotEmpty && FirebaseService.isInitialized) {
+      try {
+        final file = File(trimmedAvatarPath);
+        if (await file.exists()) {
+          final bytes = await file.readAsBytes();
+          final storageRef = _storage.ref('users/${user.uid}/avatar.jpg');
+          await storageRef
+              .putData(
+                bytes,
+                SettableMetadata(contentType: 'image/jpeg'),
+              )
+              .timeout(
+                const Duration(seconds: 30),
+                onTimeout: () => throw TimeoutException(
+                  'Avatar upload timed out.',
+                ),
+              );
+          avatarUrl = await storageRef.getDownloadURL().timeout(
+                const Duration(seconds: 15),
+                onTimeout: () => throw TimeoutException(
+                  'Could not finalize avatar upload.',
+                ),
+              );
+        }
+      } catch (error) {
+        // Keep registration succeeding even if avatar upload fails.
+        if (kDebugMode) {
+          debugPrint('AuthRepository.register avatar upload failed: $error');
+        }
+      }
+    }
+
     // Store only safe profile fields; never write plaintext passwords to
     // Firestore.
     final now = DateTime.now();
@@ -120,7 +163,8 @@ class FirebaseAuthRepository implements AuthRepository {
       'gender': gender,
       'isActive': true,
       'role': 'member',
-      'dataset': '',
+      'dataset': avatarUrl,
+      if (avatarUrl.isNotEmpty) 'avatarUrl': avatarUrl,
       'date_created': '${now.day}/${now.month}/${now.year}',
       'created_at_ts': FieldValue.serverTimestamp(),
     };
@@ -219,10 +263,12 @@ class FirebaseAuthRepository implements AuthRepository {
       fallbackEmail: resolvedEmail,
       fallbackName: resolvedName,
     );
-    debugPrint(
-      'AuthRepository.fetchProfile($uid): doc=${resolvedDoc.id}, '
-      'name=${profile.fullName}, hasAvatar=${profile.avatarUrl.isNotEmpty}',
-    );
+    if (kDebugMode) {
+      debugPrint(
+        'AuthRepository.fetchProfile($uid): doc=${resolvedDoc.id}, '
+        'name=${profile.fullName}, hasAvatar=${profile.avatarUrl.isNotEmpty}',
+      );
+    }
     return profile;
   }
 

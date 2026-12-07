@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/core/theme/app_theme.dart';
 import 'package:peace_channel/features/auth/controllers/auth_controller.dart';
+import 'package:peace_channel/shared/widgets/image_source_sheet.dart';
 
 /// Registration screen matching `register.jpeg` and `register1.jpeg`.
 class RegisterPage extends StatefulWidget {
@@ -25,8 +29,10 @@ class _RegisterPageState extends State<RegisterPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _imagePicker = ImagePicker();
 
   String _gender = 'Male';
+  String? _avatarPath;
   bool _obscurePassword = true;
   AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
 
@@ -56,6 +62,7 @@ class _RegisterPageState extends State<RegisterPage> {
       password: _passwordController.text,
       phone: _phoneController.text,
       gender: _gender,
+      avatarPath: _avatarPath,
     );
     if (!mounted || ok) return;
 
@@ -72,12 +79,48 @@ class _RegisterPageState extends State<RegisterPage> {
       );
   }
 
-  void _handleAvatarTap() {
+  Future<void> _handleAvatarTap() async {
+    FocusScope.of(context).unfocus();
+    final source = await showImageSourceSheet(context);
+
+    if (source == null || !mounted) return;
+    await _pickAvatar(source);
+  }
+
+  Future<void> _pickAvatar(ImageSource source) async {
+    try {
+      final file = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        imageQuality: 85,
+      );
+      final pickedPath = file?.path;
+
+      if (!mounted || pickedPath == null || pickedPath.isEmpty) return;
+      setState(() => _avatarPath = pickedPath);
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final isDenied = error.code.toLowerCase().contains('denied');
+      _showAvatarError(
+        isDenied
+            ? 'Permission denied. Please allow camera/photo access in settings.'
+            : 'Unable to access camera or gallery. Please try again.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showAvatarError(
+        'Could not load the selected image. Please try another.',
+      );
+    }
+  }
+
+  void _showAvatarError(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Profile photo upload coming in the media update.'),
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AppColors.error,
         ),
       );
   }
@@ -173,12 +216,21 @@ class _RegisterPageState extends State<RegisterPage> {
                                       ),
                                     ),
                                     alignment: Alignment.center,
-                                    child: Image.asset(
-                                      AppAssets.categoryImg,
-                                      width: 58,
-                                      height: 58,
-                                      fit: BoxFit.contain,
-                                    ),
+                                    child: _avatarPath != null
+                                        ? ClipOval(
+                                            child: Image.file(
+                                              File(_avatarPath!),
+                                              width: 118,
+                                              height: 118,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          )
+                                        : Image.asset(
+                                            AppAssets.categoryImg,
+                                            width: 58,
+                                            height: 58,
+                                            fit: BoxFit.contain,
+                                          ),
                                   ),
                                 ),
                               ),

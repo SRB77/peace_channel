@@ -108,7 +108,7 @@ class AuthController extends ChangeNotifier {
       gender: 'Male',
       isActive: true,
       role: 'member',
-      isCoordinatorFlag: true,
+      isCoordinatorFlag: false,
     );
     _status = AuthStatus.authenticated;
     notifyListeners();
@@ -125,7 +125,11 @@ class AuthController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (error) {
-      debugPrint('AuthController._refreshProfileFromServer($uid) error: $error');
+      if (kDebugMode) {
+        debugPrint(
+          'AuthController._refreshProfileFromServer($uid) error: $error',
+        );
+      }
     }
   }
 
@@ -170,6 +174,7 @@ class AuthController extends ChangeNotifier {
     required String password,
     required String phone,
     required String gender,
+    String? avatarPath,
   }) async {
     if (_isBusy) return false;
     _isBusy = true;
@@ -183,6 +188,7 @@ class AuthController extends ChangeNotifier {
         password: password,
         phone: phone,
         gender: gender,
+        avatarPath: avatarPath,
       );
       _status = AuthStatus.authenticated;
       return true;

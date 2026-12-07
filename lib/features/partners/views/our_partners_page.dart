@@ -71,22 +71,16 @@ class _OurPartnersPageState extends State<OurPartnersPage> {
       widget.onViewSchoolsTap!();
       return;
     }
-    showDialog<void>(
+    final repository = widget.repository ?? FirestorePartnersRepository();
+    showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Partner Schools'),
-        content: const Text(
-          'Peace Channel collaborates with partner schools and colleges across '
-          'Nagaland and Northeast India through Peace Clubs and Peer Mediation '
-          'forums. Full school directory sync is coming soon.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close'),
-          ),
-        ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      builder: (_) => _PartnerSchoolsSheet(repository: repository),
     );
   }
 
@@ -461,5 +455,226 @@ class _ContactRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _PartnerSchoolsSheet extends StatefulWidget {
+  const _PartnerSchoolsSheet({required this.repository});
+
+  final PartnersRepository repository;
+
+  @override
+  State<_PartnerSchoolsSheet> createState() => _PartnerSchoolsSheetState();
+}
+
+class _PartnerSchoolsSheetState extends State<_PartnerSchoolsSheet> {
+  PartnersStatus _status = PartnersStatus.loading;
+  List<PartnerSchool> _schools = const <PartnerSchool>[];
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSchools();
+  }
+
+  Future<void> _loadSchools() async {
+    if (!mounted) return;
+    setState(() {
+      _status = PartnersStatus.loading;
+      _errorMessage = null;
+    });
+
+    try {
+      final loaded = await widget.repository.fetchPartnerSchools();
+      if (!mounted) return;
+      setState(() {
+        _schools = loaded;
+        _status = loaded.isEmpty ? PartnersStatus.empty : PartnersStatus.success;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().replaceFirst('Exception: ', '').trim();
+      setState(() {
+        _errorMessage =
+            message.isEmpty ? 'Unable to load partner schools.' : message;
+        _status = PartnersStatus.error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.72,
+      minChildSize: 0.45,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (sheetContext, scrollController) {
+        return Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Partner Schools',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Schools and colleges hosting Peace Clubs & Peer Mediation',
+                          style: TextStyle(
+                            fontFamily: 'Lato',
+                            fontSize: 13.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                    tooltip: 'Close',
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: AppColors.border),
+            Expanded(
+              child: _buildBody(scrollController),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(ScrollController scrollController) {
+    switch (_status) {
+      case PartnersStatus.loading:
+        return const LoadingView(message: 'Loading partner schools...');
+      case PartnersStatus.error:
+        return ErrorView(
+          message: _errorMessage ?? 'Unable to load partner schools.',
+          onRetry: _loadSchools,
+        );
+      case PartnersStatus.empty:
+        return EmptyView(
+          title: 'No partner schools found',
+          subtitle: 'Check back later or tap refresh to sync the directory.',
+          actionLabel: 'Refresh',
+          onAction: _loadSchools,
+        );
+      case PartnersStatus.success:
+        return ListView.separated(
+          controller: scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          itemCount: _schools.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final school = _schools[index];
+            return Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(
+                        fontFamily: 'Poppins',
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          school.name,
+                          style: const TextStyle(
+                            fontFamily: 'Lato',
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        if (school.location.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            school.location,
+                            style: const TextStyle(
+                              fontFamily: 'Lato',
+                              fontSize: 13.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (school.category.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        school.category,
+                        style: const TextStyle(
+                          fontFamily: 'Lato',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryBlue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+    }
   }
 }

@@ -24,33 +24,14 @@ abstract final class ExternalLinkService {
       return;
     }
 
-    final isWebUrl = uri.isScheme('http') || uri.isScheme('https');
     var launched = false;
-
-    if (isWebUrl) {
-      try {
-        launched = await launchUrl(
-          uri,
-          mode: LaunchMode.inAppWebView,
-          webViewConfiguration: const WebViewConfiguration(
-            enableJavaScript: true,
-            enableDomStorage: true,
-          ),
-        );
-      } catch (_) {
-        launched = false;
-      }
-    }
-
-    if (!launched) {
-      try {
-        launched = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-      } catch (_) {
-        launched = false;
-      }
+    try {
+      launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
     }
 
     if (!launched && context.mounted) {

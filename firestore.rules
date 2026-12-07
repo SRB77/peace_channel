@@ -1,0 +1,514 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {userId} (Firebase Auth UID; legacy docs may have auto-IDs with userID/email)
+    // Fields:
+    //   - userID: string (required, must match request.auth.uid)
+    //   - fullName: string (required, 1..120 chars)
+    //   - email: string (required on create, valid email, <= 254 chars, immutable on update)
+    //   - phone: string (optional, <= 30 chars)
+    //   - gender: string (optional, <= 30 chars)
+    //   - role: string (required on create == 'member'; immutable on client update)
+    //   - isActive: bool (optional, immutable on client update)
+    //   - isCoordinator: bool (optional, forbidden on client create, immutable on client update)
+    //   - dataset: string (optional, <= 2048 chars)
+    //   - avatarUrl / photo / profileImage / image: string (optional, <= 2048 chars)
+    //   - date_created: string (optional, <= 40 chars, immutable on update)
+    //   - created_at_ts: timestamp (optional, immutable on update)
+    //   - updated_at_ts: timestamp (optional)
+    //
+    // Collection: events
+    // Document ID: auto-generated
+    // Fields:
+    //   - eventName: string (required, 1..200 chars)
+    //   - eventType: string (required, 1..100 chars)
+    //   - type: string (required, 1..100 chars)
+    //   - description: string (required, 1..10000 chars)
+    //   - startingDate: timestamp (required)
+    //   - endingDate: timestamp (required)
+    //   - stateName: string (required, 1..100 chars)
+    //   - district: string (required, 1..100 chars)
+    //   - place: string (required, 1..200 chars)
+    //   - male: int (required, >= 0)
+    //   - female: int (required, >= 0)
+    //   - photo: string (optional, empty or http(s) URL <= 2048 chars)
+    //   - created_by: string (required, == request.auth.uid on create, immutable)
+    //   - created_at: timestamp (required, immutable)
+    //
+    // Collection: researches
+    // Document ID: auto-generated
+    // Fields:
+    //   - serialNumber: string (required, 1..100 chars)
+    //   - researchTitle: string (required, 1..300 chars)
+    //   - bookName: string (required, 1..300 chars)
+    //   - authorName: string (required, 1..200 chars)
+    //   - publishedBy: string (required, 1..200 chars)
+    //   - yearOfPublication: string (required, 1..20 chars)
+    //   - created_by: string (required, == request.auth.uid on create, immutable)
+    //   - created_at: timestamp (required, immutable)
+    //
+    // Collection: success_stories
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required, 1..300 chars)
+    //   - introduction: string (required, 1..5000 chars)
+    //   - background: string (required, 1..5000 chars)
+    //   - intervention: string (required, 1..5000 chars)
+    //   - transformation: string (required, 1..5000 chars)
+    //   - conclusion: string (required, 1..5000 chars)
+    //   - created_by: string (required, == request.auth.uid on create, immutable)
+    //   - created_at: timestamp (required, immutable)
+    //
+    // Collection: circulars
+    // Document ID: auto-generated
+    // Fields:
+    //   - title: string (required, 1..300 chars)
+    //   - subtitle / body / description: string (optional, <= 10000 chars)
+    //   - dateLabel: string (optional, <= 60 chars)
+    //   - url / attachmentUrl: string (optional, empty or http(s) URL <= 2048 chars)
+    //   - created_by: string (optional, == request.auth.uid on create, immutable)
+    //   - created_at: timestamp (optional, immutable)
+    //
+    // Collection: helpdesk
+    // Document ID: auto-generated
+    // Fields:
+    //   - type: string (required, 1..50 chars)
+    //   - name: string (required, 1..150 chars)
+    //   - phone: string (required, 0..30 chars)
+    //   - email: string (required, 0..254 chars)
+    //   - message: string (required, 1..5000 chars)
+    //   - added_on: string (required, 1..60 chars)
+    //   - created_at_ts: timestamp (required)
+    //   - created_by: string (optional, == request.auth.uid if present)
+    //
+    // Collection: internships
+    // Document ID: auto-generated
+    // Fields:
+    //   - interestArea: string (required, 1..150 chars)
+    //   - fullName: string (required, 1..150 chars)
+    //   - email: string (required, valid email <= 254 chars)
+    //   - phone: string (required, 1..30 chars)
+    //   - address: string (required, 1..500 chars)
+    //   - competency: string (required, 1..2000 chars)
+    //   - education: string (required, 1..300 chars)
+    //   - duration: string (required, 1..100 chars)
+    //   - created_at: string (required, 1..60 chars)
+    //   - created_at_ts: timestamp (required)
+    //   - created_by: string (required, == request.auth.uid)
+    //
+    // Read-Only App Reference Collections (authenticated read, admin-only write):
+    //   - partners
+    //   - datasets
+    //   - peace_education
+    //
+    // Pre-Auth Version Check Document:
+    //   - version/android_user (get only, no list or client write)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidOptionalUrl(field) {
+      return !(field in request.resource.data) ||
+        request.resource.data[field] == '' ||
+        isValidUrl(request.resource.data[field]);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Check if the caller owns a users/{userId} document (supporting legacy
+    // auto-ID documents linked via userID or verified token email).
+    function isUserDocOwner(userId) {
+      return isAuthenticated() && (
+        request.auth.uid == userId ||
+        resource.data.userID == request.auth.uid ||
+        (request.auth.token.email != null &&
+         resource.data.email == request.auth.token.email)
+      );
+    }
+
+    // Derive coordinator authority strictly from trusted server-verified
+    // custom claims or the caller's existing users/{uid} document.
+    function isUserDocCoordinator(userData) {
+      return (userData.get('isCoordinator', null) is bool)
+        ? userData.isCoordinator == true
+        : (userData.get('role', '') in ['coordinator', 'admin', 'Coordinator', 'Admin'])
+          ? true
+          : (userData.get('role', '') != '')
+            ? false
+            : userData.get('isActive', false) == true;
+    }
+
+    function isCoordinator() {
+      return isAuthenticated() && (
+        request.auth.token.get('role', '') in ['coordinator', 'admin'] ||
+        request.auth.token.get('isCoordinator', false) == true ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         isUserDocCoordinator(get(/databases/$(database)/documents/users/$(request.auth.uid)).data))
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserCreate(data) {
+      return hasOnlyAllowedFields([
+          'userID', 'fullName', 'email', 'phone', 'gender',
+          'isActive', 'role', 'dataset', 'avatarUrl', 'photo',
+          'profileImage', 'image', 'date_created', 'created_at_ts',
+          'updated_at_ts'
+        ]) &&
+        hasRequiredFields(['userID', 'fullName', 'email', 'role']) &&
+        data.userID == request.auth.uid &&
+        validStringLength('fullName', 1, 120) &&
+        isValidEmail(data.email) &&
+        isValidOptionalString('phone', 0, 30) &&
+        isValidOptionalString('gender', 0, 30) &&
+        data.role == 'member' &&
+        (!('isActive' in data) || data.isActive is bool) &&
+        isValidOptionalString('dataset', 0, 2048) &&
+        isValidOptionalUrl('avatarUrl') &&
+        isValidOptionalUrl('photo') &&
+        isValidOptionalUrl('profileImage') &&
+        isValidOptionalUrl('image') &&
+        isValidOptionalString('date_created', 0, 40) &&
+        (!('created_at_ts' in data) || data.created_at_ts is timestamp) &&
+        (!('updated_at_ts' in data) || data.updated_at_ts is timestamp);
+    }
+
+    function isValidUserUpdate(data) {
+      return hasOnlyAllowedFields([
+          'userID', 'fullName', 'email', 'phone', 'gender',
+          'isActive', 'role', 'isCoordinator', 'dataset', 'avatarUrl',
+          'photo', 'profileImage', 'image', 'date_created',
+          'created_at_ts', 'updated_at_ts', 'name', 'displayName',
+          'phoneNumber', 'mobile'
+        ]) &&
+        hasRequiredFields(['userID', 'fullName']) &&
+        data.userID == request.auth.uid &&
+        validStringLength('fullName', 1, 120) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isValidOptionalString('phone', 0, 30) &&
+        isValidOptionalString('gender', 0, 30) &&
+        isValidOptionalString('dataset', 0, 2048) &&
+        isValidOptionalUrl('avatarUrl') &&
+        isValidOptionalUrl('photo') &&
+        isValidOptionalUrl('profileImage') &&
+        isValidOptionalUrl('image') &&
+        isValidOptionalString('date_created', 0, 40) &&
+        (!('updated_at_ts' in data) || data.updated_at_ts is timestamp) &&
+        // Prevent client-side privilege escalation and identity tampering.
+        areImmutableFieldsUnchanged([
+          'role', 'isCoordinator', 'isActive', 'email',
+          'created_at_ts', 'date_created'
+        ]);
+    }
+
+    function isValidEvent(data) {
+      return hasOnlyAllowedFields([
+          'eventName', 'eventType', 'type', 'description',
+          'startingDate', 'endingDate', 'stateName', 'district',
+          'place', 'male', 'female', 'photo', 'created_by', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'eventName', 'eventType', 'type', 'description',
+          'startingDate', 'endingDate', 'stateName', 'district',
+          'place', 'male', 'female', 'created_by', 'created_at'
+        ]) &&
+        validStringLength('eventName', 1, 200) &&
+        validStringLength('eventType', 1, 100) &&
+        validStringLength('type', 1, 100) &&
+        validStringLength('description', 1, 10000) &&
+        data.startingDate is timestamp &&
+        data.endingDate is timestamp &&
+        data.endingDate >= data.startingDate &&
+        validStringLength('stateName', 1, 100) &&
+        validStringLength('district', 1, 100) &&
+        validStringLength('place', 1, 200) &&
+        data.male is int && data.male >= 0 && data.male <= 1000000 &&
+        data.female is int && data.female >= 0 && data.female <= 1000000 &&
+        isValidOptionalUrl('photo') &&
+        validStringLength('created_by', 1, 128) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidResearch(data) {
+      return hasOnlyAllowedFields([
+          'serialNumber', 'researchTitle', 'bookName', 'authorName',
+          'publishedBy', 'yearOfPublication', 'created_by', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'serialNumber', 'researchTitle', 'bookName', 'authorName',
+          'publishedBy', 'yearOfPublication', 'created_by', 'created_at'
+        ]) &&
+        validStringLength('serialNumber', 1, 100) &&
+        validStringLength('researchTitle', 1, 300) &&
+        validStringLength('bookName', 1, 300) &&
+        validStringLength('authorName', 1, 200) &&
+        validStringLength('publishedBy', 1, 200) &&
+        validStringLength('yearOfPublication', 1, 20) &&
+        validStringLength('created_by', 1, 128) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidSuccessStory(data) {
+      return hasOnlyAllowedFields([
+          'title', 'introduction', 'background', 'intervention',
+          'transformation', 'conclusion', 'created_by', 'created_at'
+        ]) &&
+        hasRequiredFields([
+          'title', 'introduction', 'background', 'intervention',
+          'transformation', 'conclusion', 'created_by', 'created_at'
+        ]) &&
+        validStringLength('title', 1, 300) &&
+        validStringLength('introduction', 1, 5000) &&
+        validStringLength('background', 1, 5000) &&
+        validStringLength('intervention', 1, 5000) &&
+        validStringLength('transformation', 1, 5000) &&
+        validStringLength('conclusion', 1, 5000) &&
+        validStringLength('created_by', 1, 128) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidCircular(data) {
+      return hasOnlyAllowedFields([
+          'title', 'subtitle', 'body', 'description',
+          'dateLabel', 'url', 'attachmentUrl', 'created_by', 'created_at'
+        ]) &&
+        hasRequiredFields(['title']) &&
+        validStringLength('title', 1, 300) &&
+        isValidOptionalString('subtitle', 0, 1000) &&
+        isValidOptionalString('body', 0, 10000) &&
+        isValidOptionalString('description', 0, 10000) &&
+        isValidOptionalString('dateLabel', 0, 60) &&
+        isValidOptionalUrl('url') &&
+        isValidOptionalUrl('attachmentUrl') &&
+        isValidOptionalString('created_by', 1, 128) &&
+        (!('created_at' in data) || data.created_at is timestamp);
+    }
+
+    function isValidHelpdesk(data) {
+      return hasOnlyAllowedFields([
+          'added_on', 'created_at_ts', 'email', 'message',
+          'name', 'phone', 'type', 'created_by'
+        ]) &&
+        hasRequiredFields([
+          'added_on', 'created_at_ts', 'email', 'message',
+          'name', 'phone', 'type'
+        ]) &&
+        validStringLength('added_on', 1, 60) &&
+        data.created_at_ts is timestamp &&
+        isValidOptionalString('email', 0, 254) &&
+        validStringLength('message', 1, 5000) &&
+        validStringLength('name', 1, 150) &&
+        isValidOptionalString('phone', 0, 30) &&
+        validStringLength('type', 1, 50) &&
+        (!('created_by' in data) || data.created_by == request.auth.uid);
+    }
+
+    function isValidInternship(data) {
+      return hasOnlyAllowedFields([
+          'address', 'competency', 'created_at', 'created_at_ts',
+          'created_by', 'duration', 'education', 'email',
+          'fullName', 'interestArea', 'phone'
+        ]) &&
+        hasRequiredFields([
+          'address', 'competency', 'created_at', 'created_at_ts',
+          'created_by', 'duration', 'education', 'email',
+          'fullName', 'interestArea', 'phone'
+        ]) &&
+        validStringLength('address', 1, 500) &&
+        validStringLength('competency', 1, 2000) &&
+        validStringLength('created_at', 1, 60) &&
+        data.created_at_ts is timestamp &&
+        data.created_by == request.auth.uid &&
+        validStringLength('duration', 1, 100) &&
+        validStringLength('education', 1, 300) &&
+        isValidEmail(data.email) &&
+        validStringLength('fullName', 1, 150) &&
+        validStringLength('interestArea', 1, 150) &&
+        validStringLength('phone', 1, 30);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User Profiles (PII-protected; owner-only read/create/update)
+    match /users/{userId} {
+      allow read: if isUserDocOwner(userId);
+      allow create: if isOwner(userId) && isValidUserCreate(request.resource.data);
+      allow update: if isUserDocOwner(userId) && isValidUserUpdate(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Events (Authenticated read; Coordinator-only write)
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow create: if isCoordinator() &&
+        isValidEvent(request.resource.data) &&
+        request.resource.data.created_by == request.auth.uid;
+      allow update: if isCoordinator() &&
+        isValidEvent(request.resource.data) &&
+        areImmutableFieldsUnchanged(['created_by', 'created_at']);
+      allow delete: if isCoordinator();
+    }
+
+    // Research & Publications (Authenticated read; Coordinator-only write)
+    match /researches/{researchId} {
+      allow read: if isAuthenticated();
+      allow create: if isCoordinator() &&
+        isValidResearch(request.resource.data) &&
+        request.resource.data.created_by == request.auth.uid;
+      allow update: if isCoordinator() &&
+        isValidResearch(request.resource.data) &&
+        areImmutableFieldsUnchanged(['created_by', 'created_at']);
+      allow delete: if isCoordinator();
+    }
+
+    // Success Stories (Authenticated read; Coordinator-only write)
+    match /success_stories/{storyId} {
+      allow read: if isAuthenticated();
+      allow create: if isCoordinator() &&
+        isValidSuccessStory(request.resource.data) &&
+        request.resource.data.created_by == request.auth.uid;
+      allow update: if isCoordinator() &&
+        isValidSuccessStory(request.resource.data) &&
+        areImmutableFieldsUnchanged(['created_by', 'created_at']);
+      allow delete: if isCoordinator();
+    }
+
+    // Circulars / Notifications (Authenticated read; Coordinator-only write)
+    match /circulars/{circularId} {
+      allow read: if isAuthenticated();
+      allow create: if isCoordinator() &&
+        isValidCircular(request.resource.data) &&
+        (!('created_by' in request.resource.data) ||
+         request.resource.data.created_by == request.auth.uid);
+      allow update: if isCoordinator() &&
+        isValidCircular(request.resource.data) &&
+        areImmutableFieldsUnchanged(['created_by', 'created_at']);
+      allow delete: if isCoordinator();
+    }
+
+    // Read-only reference collections (Authenticated read; admin-only write)
+    match /partners/{partnerId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /datasets/{datasetId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /peace_education/{itemId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Helpdesk tickets (Authenticated users can create their own ticket;
+    // Coordinators or ticket owner can read; immutable once created)
+    match /helpdesk/{ticketId} {
+      allow read: if isAuthenticated() && (
+        isCoordinator() ||
+        resource.data.get('created_by', '') == request.auth.uid ||
+        (request.auth.token.email != null &&
+         resource.data.email == request.auth.token.email)
+      );
+      allow create: if isAuthenticated() && isValidHelpdesk(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Volunteer & Internship applications (Authenticated users can create
+    // their own application; Coordinators or applicant can read; immutable)
+    match /internships/{applicationId} {
+      allow read: if isAuthenticated() && (
+        isCoordinator() ||
+        resource.data.created_by == request.auth.uid
+      );
+      allow create: if isAuthenticated() && isValidInternship(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Pre-auth app version check (single document get only; no list or write)
+    match /version/android_user {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

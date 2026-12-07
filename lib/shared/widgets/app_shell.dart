@@ -12,6 +12,7 @@ import 'package:peace_channel/features/events/views/create_event_form_page.dart'
 import 'package:peace_channel/features/events/views/create_event_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
 import 'package:peace_channel/features/helpdesk/views/helpdesk_page.dart';
+import 'package:peace_channel/features/home/controllers/home_controller.dart';
 import 'package:peace_channel/features/home/views/home_page.dart';
 import 'package:peace_channel/features/internships/views/volunteer_page.dart';
 import 'package:peace_channel/features/notifications/views/circulars_page.dart';
@@ -73,6 +74,7 @@ class _AppShellState extends State<AppShell> {
   final GlobalKey<NavigatorState> _createEventNavigatorKey =
       GlobalKey<NavigatorState>();
   late final ValueNotifier<UserProfile?> _profileNotifier;
+  HomeController? _homeController;
   int _currentIndex = 0;
   DateTime? _lastBackPressAt;
   bool _consumedInitialRecovery = false;
@@ -81,6 +83,9 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _profileNotifier = ValueNotifier<UserProfile?>(widget.userProfile);
+    if (widget.homeTab == null) {
+      _homeController = HomeController();
+    }
     final recovery = widget.initialEventRecovery;
     if (recovery != null && widget.isCoordinator) {
       _currentIndex = 2;
@@ -95,6 +100,12 @@ class _AppShellState extends State<AppShell> {
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.homeTab == null && _homeController == null) {
+      _homeController = HomeController();
+    } else if (widget.homeTab != null && _homeController != null) {
+      _homeController?.dispose();
+      _homeController = null;
+    }
     if (widget.userProfile != oldWidget.userProfile) {
       _profileNotifier.value = widget.userProfile;
     }
@@ -136,6 +147,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _homeController?.dispose();
+    _homeController = null;
     _profileNotifier.dispose();
     super.dispose();
   }
@@ -153,6 +166,13 @@ class _AppShellState extends State<AppShell> {
       setState(() => _currentIndex = 2);
     } else {
       _showComingSoon('Create Event');
+    }
+  }
+
+  void _handleEventCreated() {
+    _homeController?.loadEvents();
+    if (mounted && _currentIndex != 0) {
+      setState(() => _currentIndex = 0);
     }
   }
 
@@ -273,7 +293,11 @@ class _AppShellState extends State<AppShell> {
         onGenerateRoute: (settings) => MaterialPageRoute<void>(
           settings: settings,
           builder: (_) =>
-              widget.homeTab ?? HomePage(onCreateEventTap: _handleCreateEventTap),
+              widget.homeTab ??
+              HomePage(
+                controller: _homeController,
+                onCreateEventTap: _handleCreateEventTap,
+              ),
         ),
       ),
       const UnSdgPage(),
@@ -287,6 +311,7 @@ class _AppShellState extends State<AppShell> {
               avatarUrl: (profile != null && profile.avatarUrl.isNotEmpty)
                   ? profile.avatarUrl
                   : null,
+              onEventCreated: _handleEventCreated,
             ),
           ),
         ),

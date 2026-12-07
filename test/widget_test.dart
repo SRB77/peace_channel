@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:camera/camera.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peace_channel/core/constants/app_assets.dart';
 import 'package:peace_channel/features/about/views/about_page.dart';
@@ -27,8 +27,8 @@ import 'package:peace_channel/features/events/services/research_repository.dart'
 import 'package:peace_channel/features/events/services/success_story_repository.dart';
 import 'package:peace_channel/features/events/views/create_event_form_page.dart';
 import 'package:peace_channel/features/events/views/create_event_page.dart';
-import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
 import 'package:peace_channel/features/events/views/peace_education_page.dart';
+import 'package:peace_channel/shared/widgets/image_source_sheet.dart';
 import 'package:peace_channel/features/events/views/research_publication_form_page.dart';
 import 'package:peace_channel/features/events/views/success_story_form_page.dart';
 import 'package:peace_channel/features/helpdesk/services/helpdesk_repository.dart';
@@ -150,6 +150,7 @@ class _FakeAuthRepository implements AuthRepository {
     required String password,
     required String phone,
     required String gender,
+    String? avatarPath,
   }) async {
     _currentProfile = UserProfile(
       uid: 'new-uid',
@@ -212,12 +213,18 @@ class _FakeAuthRepository implements AuthRepository {
 }
 
 class _FakePartnersRepository implements PartnersRepository {
-  _FakePartnersRepository({required this.onFetch});
+  _FakePartnersRepository({required this.onFetch, this.onFetchSchools});
 
   Future<List<PartnerModel>> Function() onFetch;
+  Future<List<PartnerSchool>> Function()? onFetchSchools;
 
   @override
   Future<List<PartnerModel>> fetchPartners() => onFetch();
+
+  @override
+  Future<List<PartnerSchool>> fetchPartnerSchools() =>
+      onFetchSchools?.call() ??
+      Future<List<PartnerSchool>>.value(PartnerSchool.sampleSchools);
 }
 
 class _FakeHelpdeskRepository implements HelpdeskRepository {
@@ -1260,68 +1267,66 @@ void main() {
   );
 
   testWidgets(
-    'InAppCameraPage shows empty-camera fallback UI and pops on Close',
+    'showImageSourceSheet renders Take Photo and Choose from Gallery',
     (WidgetTester tester) async {
+      ImageSource? pickedSource;
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).push<InAppCameraResult>(
-                    MaterialPageRoute<InAppCameraResult>(
-                      builder: (_) => InAppCameraPage(
-                        camerasProvider: () async => <CameraDescription>[],
-                      ),
-                    ),
-                  );
+                onPressed: () async {
+                  pickedSource = await showImageSourceSheet(context);
                 },
-                child: const Text('Open Camera'),
+                child: const Text('Pick Image'),
               ),
             ),
           ),
         ),
       );
 
-      await tester.tap(find.text('Open Camera'));
+      await tester.tap(find.text('Pick Image'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(InAppCameraPage), findsOneWidget);
-      expect(
-        find.text('No camera is available on this device.'),
-        findsOneWidget,
-      );
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.text('Take Photo'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
 
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.text('Take Photo'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(InAppCameraPage), findsNothing);
-      expect(find.text('Open Camera'), findsOneWidget);
+      expect(pickedSource, ImageSource.camera);
     },
   );
 
   testWidgets(
-    'InAppCameraPage shows friendly message when camera permission is denied',
+    'RegisterPage avatar tap opens native camera and gallery image picker sheet',
     (WidgetTester tester) async {
+      final authController = AuthController(
+        repository: _FakeAuthRepository(),
+      );
+      addTearDown(authController.dispose);
+
       await tester.pumpWidget(
         MaterialApp(
-          home: InAppCameraPage(
-            camerasProvider: () async {
-              throw CameraException('CameraAccessDenied', 'Permission denied');
-            },
+          home: RegisterPage(
+            controller: authController,
+            onBackToLogin: () {},
           ),
+        ),
+      );
+
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Image &&
+              w.image is AssetImage &&
+              (w.image as AssetImage).assetName == AppAssets.categoryImg,
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'Camera permission was denied. Please allow camera access in your device settings.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.text('Take Photo'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
     },
   );
 
@@ -2005,4 +2010,137 @@ void _registerDebugUnitCoverageTests() {
       expect(cursorsRequested, <Object?>[null, 'cursor-1']);
     },
   );
+
+  test(
+    'AuthController cold-cache fallback has isCoordinatorFlag == false',
+    () async {
+      final authRepo = _FakeAuthRepository();
+      final serverCompleter = Completer<UserProfile>();
+      final controller = AuthController(
+        repository: _ColdCacheAuthRepo(authRepo, serverCompleter.future),
+      );
+      addTearDown(controller.dispose);
+
+      // Let authUidChanges() emit its initial null and attach to the stream.
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      authRepo.emitUid('cold-uid-1');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(controller.status, AuthStatus.authenticated);
+      expect(controller.profile, isNotNull);
+      expect(controller.profile!.isCoordinatorFlag, isFalse);
+      expect(controller.profile!.isCoordinator, isFalse);
+
+      // Complete pending server fetch cleanly.
+      serverCompleter.complete(controller.profile!);
+      await Future<void>.delayed(Duration.zero);
+    },
+  );
+
+  test(
+    'VersionService exposes currentVersionCode == 5 and expectedAndroidPackage == peace.channel.nagaland',
+    () {
+      expect(VersionService.currentVersionCode, 5);
+      expect(VersionService.expectedAndroidPackage, 'peace.channel.nagaland');
+    },
+  );
+
+  testWidgets(
+    'OurPartnersPage Partner Schools button opens directory sheet without coming soon text',
+    (WidgetTester tester) async {
+      final repo = _FakePartnersRepository(
+        onFetch: () async => PartnerModel.samplePartners,
+        onFetchSchools: () async => const [
+          PartnerSchool(
+            id: 'school-1',
+            name: 'Test Peace School',
+            location: 'Dimapur, Nagaland',
+            category: 'School',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: OurPartnersPage(repository: repo)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('List of our partner schools'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Partner Schools'), findsOneWidget);
+      expect(find.text('Test Peace School'), findsOneWidget);
+      expect(find.textContaining('coming soon'), findsNothing);
+      expect(
+        find.textContaining('Full school directory sync is coming soon.'),
+        findsNothing,
+      );
+    },
+  );
+}
+
+class _ColdCacheAuthRepo implements AuthRepository {
+  _ColdCacheAuthRepo(this._inner, this._serverFuture);
+
+  final _FakeAuthRepository _inner;
+  final Future<UserProfile> _serverFuture;
+
+  @override
+  Stream<String?> authUidChanges() => _inner.authUidChanges();
+
+  @override
+  String? get currentUid => _inner.currentUid;
+
+  @override
+  Future<UserProfile?> fetchCachedProfile(String uid) async => null;
+
+  @override
+  Future<UserProfile> fetchProfile(String uid) => _serverFuture;
+
+  @override
+  Future<UserProfile> register({
+    required String fullName,
+    required String email,
+    required String password,
+    required String phone,
+    required String gender,
+    String? avatarPath,
+  }) =>
+      _inner.register(
+        fullName: fullName,
+        email: email,
+        password: password,
+        phone: phone,
+        gender: gender,
+        avatarPath: avatarPath,
+      );
+
+  @override
+  Future<void> sendPasswordReset(String email) => _inner.sendPasswordReset(email);
+
+  @override
+  Future<UserProfile> signIn({
+    required String email,
+    required String password,
+  }) =>
+      _inner.signIn(email: email, password: password);
+
+  @override
+  Future<void> signOut() => _inner.signOut();
+
+  @override
+  Future<UserProfile> updateProfile({
+    required String uid,
+    required String fullName,
+    required String phone,
+    required String gender,
+  }) =>
+      _inner.updateProfile(
+        uid: uid,
+        fullName: fullName,
+        phone: phone,
+        gender: gender,
+      );
 }

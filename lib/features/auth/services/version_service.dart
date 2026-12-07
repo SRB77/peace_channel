@@ -21,8 +21,8 @@ class AppVersionStatus {
 class VersionService {
   VersionService({this.firestore});
 
-  static const int currentVersionCode = 4;
-  static const String expectedAndroidPackage = 'org.peacechannel.peace_channel';
+  static const int currentVersionCode = 5;
+  static const String expectedAndroidPackage = 'peace.channel.nagaland';
 
   final FirebaseFirestore? firestore;
 

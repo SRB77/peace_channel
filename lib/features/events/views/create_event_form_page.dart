@@ -12,7 +12,7 @@ import 'package:peace_channel/features/events/models/event_submission.dart';
 import 'package:peace_channel/features/events/models/region_options.dart';
 import 'package:peace_channel/features/events/services/event_draft_service.dart';
 import 'package:peace_channel/features/events/services/event_repository.dart';
-import 'package:peace_channel/features/events/views/in_app_camera_page.dart';
+import 'package:peace_channel/shared/widgets/image_source_sheet.dart';
 
 /// In-memory image payload picked from camera or gallery.
 class PickedEventImage {
@@ -140,48 +140,7 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
 
   Future<void> _showImageSourceSheet() async {
     if (_controller.isSubmitting) return;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.camera_alt_outlined,
-                  color: AppColors.primaryBlue,
-                ),
-                title: const Text('Take Photo'),
-                onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.photo_library_outlined,
-                  color: AppColors.primaryBlue,
-                ),
-                title: const Text('Choose from Gallery'),
-                onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final source = await showImageSourceSheet(context);
 
     if (source == null || !mounted) return;
     await _pickImage(source);
@@ -207,21 +166,6 @@ class _CreateEventFormPageState extends State<CreateEventFormPage> {
       final customPicker = widget.onPickImage;
       if (customPicker != null) {
         picked = await customPicker(source);
-      } else if (source == ImageSource.camera &&
-          !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.android ||
-              defaultTargetPlatform == TargetPlatform.iOS)) {
-        final result = await Navigator.of(context).push<InAppCameraResult>(
-          MaterialPageRoute<InAppCameraResult>(
-            builder: (_) => const InAppCameraPage(),
-          ),
-        );
-        if (result != null) {
-          picked = PickedEventImage(
-            bytes: result.bytes,
-            extension: result.extension,
-          );
-        }
       } else {
         await EventDraftService.saveDraft(_currentDraft());
         final file = await _imagePicker.pickImage(
